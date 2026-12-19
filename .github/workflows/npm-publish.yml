@@ -1,10 +1,11 @@
 name: npm publish
 
 # Publishes to npm when a GitHub Release is published (or on manual dispatch).
-# Token-optional: when NPM_TOKEN exists, a "Configure npm auth" step exports
-# it as NODE_AUTH_TOKEN; with the secret absent that step is skipped and the
-# variable stays truly unset, so npm falls back to OIDC trusted publishing
-# (id-token) — no secret required. The publish step always runs.
+# Token-optional: the "Configure npm auth" step reads the NPM_TOKEN secret
+# through step env and exports it as NODE_AUTH_TOKEN only when non-empty; with
+# the secret absent nothing is exported and the variable stays truly unset, so
+# npm falls back to OIDC trusted publishing (id-token) — no secret required.
+# The publish step always runs.
 on:
   release:
     types: [published]
@@ -34,6 +35,10 @@ jobs:
       - run: npm ci
       - run: npm test --cache "$PWD/.npm-cache"
       - name: Configure npm auth (optional)
-        if: ${{ secrets.NPM_TOKEN != '' }}
-        run: echo "NODE_AUTH_TOKEN=${{ secrets.NPM_TOKEN }}" >> "$GITHUB_ENV"
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "NODE_AUTH_TOKEN=$NPM_TOKEN" >> "$GITHUB_ENV"
+          fi
       - run: npm publish --access public --provenance
