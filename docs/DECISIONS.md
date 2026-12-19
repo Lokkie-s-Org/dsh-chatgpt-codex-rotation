@@ -413,3 +413,27 @@ Findings against the runtime (all anchors read 2026-12-18):
   CAS/versioning because the engine is single-process and a queue needs no
   state-schema change; SEC-04 usage cache keys prefer accountId, else a
   sha256 digest of the access token (no raw token in the key).
+
+## CI matrix & integration harness (T51)
+
+- **D22** — Peer ranges admit the 0.3 prerelease wave under npm's strict
+  semver: a prerelease-tagged version only satisfies a comparator range when
+  at least one comparator shares its `[major,minor,patch]` tuple AND carries
+  a prerelease, so `0.3.0-rc.4` does NOT satisfy `>=0.2.2-rc.5 <0.4.0-0`
+  (confirmed by node-semver and by npm arborist ERESOLVE when all four DSH
+  peers were exact-pinned in a scratch leg). The four DSH peerDependencies
+  are therefore `>=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0` — the
+  disjunction admits the 0.3 prerelease line explicitly while `<0.4.0-0`
+  still excludes the next breaking wave (D19 window unchanged). The
+  schemastery/pi-ai ranges are untouched: their leg pins are stable
+  versions, unaffected by the prerelease rule. Exports gained `./src/*` and
+  `./package.json` for consumer deep imports and version probes.
+- **D23** — Two-leg CI matrix with scratch target-like profiles: each leg
+  (0.2.2-rc.5 / 0.3.0-rc.4) provisions `.ci-leg/` (gitignored) with the four
+  DSH peers at the leg version, that leg's schemastery/pi-ai resolutions
+  (D20), react ^19.3.1, and the local plugin via `file:` + `--install-links`;
+  14 node-level integration scenarios then run against REAL leg-version
+  deps (no mocks of the target surface). Provisioning wipes
+  node_modules/lockfile per leg — a stale tree from another leg poisons peer
+  resolution (e.g. cordis locked at the other leg's range); the reuse path
+  refreshes only the plugin copy so source edits propagate between runs.

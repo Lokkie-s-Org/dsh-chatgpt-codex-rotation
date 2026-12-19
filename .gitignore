@@ -16,5 +16,9 @@ secrets/
 .npm-cache/
 .gh-cache/
 
+# CI leg / smoke scratch profiles (T51/T52) — regenerated locally
+.ci-leg/
+.smoke-03/
+
 # macOS metadata
 .DS_Store

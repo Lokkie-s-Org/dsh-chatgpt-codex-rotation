@@ -23,10 +23,10 @@
     "test": "node --test tests/*.test.js"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-authorization": ">=0.2.2-rc.5 <0.4.0-0",
-    "@deepseek-ai/dsh-credentials": ">=0.2.2-rc.5 <0.4.0-0",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.5 <0.4.0-0",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.5 <0.4.0-0",
+    "@deepseek-ai/dsh-authorization": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
+    "@deepseek-ai/dsh-credentials": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
+    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
     "@deepseek-ai/schemastery": ">=3.19.0 <3.21.0-0",
     "@earendil-works/pi-ai": ">=1.4.0 <2.0.0"
   },
@@ -38,7 +38,9 @@
     "./client.styles.js": "./client.styles.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    "./icon": "./icon.svg",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
   },
   "files": [
     "index.js",
