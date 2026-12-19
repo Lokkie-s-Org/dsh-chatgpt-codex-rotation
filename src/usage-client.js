@@ -42,6 +42,7 @@
  * @module @lokkie-s-org/dsh-chatgpt-codex-rotation/usage-client
  */
 
+import { createHash } from 'node:crypto'
 import { redactErrorText } from './safe-text.js'
 
 /** The endpoint path on the Codex backend-api origin. Unofficial/unstable —
@@ -124,10 +125,18 @@ export class WhamUsageSource {
     this.cache = new Map()
   }
 
-  /** Cache key: prefer accountId; fall back to a stable token digest. */
+  /**
+   * Cache key: prefer the account id; otherwise a stable digest of the
+   * access token (SEC-04) so two different tokens of the same length never
+   * share a cache entry. The raw token never appears in the key.
+   */
   cacheKey(credential) {
     if (typeof credential?.accountId === 'string' && credential.accountId !== '') return credential.accountId
-    return typeof credential?.access === 'string' ? `access:${credential.access.length}` : 'anonymous'
+    if (typeof credential?.access === 'string' && credential.access !== '') {
+      const digest = createHash('sha256').update(credential.access).digest('hex').slice(0, 16)
+      return `access:sha256-${digest}`
+    }
+    return 'anonymous'
   }
 
   /**
