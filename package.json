@@ -4,6 +4,14 @@
   "private": false,
   "license": "MIT",
   "description": "Multi-account ChatGPT (Codex) carousel over the pi-ai openai-codex route: per-account credential masters, quota-aware rotation, one harness-visible connection",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Lokkie-s-Org/dsh-chatgpt-codex-rotation"
+  },
+  "homepage": "https://github.com/Lokkie-s-Org/dsh-chatgpt-codex-rotation#readme",
+  "bugs": {
+    "url": "https://github.com/Lokkie-s-Org/dsh-chatgpt-codex-rotation/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=20"

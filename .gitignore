@@ -14,6 +14,7 @@ secrets/
 
 # local tooling caches — never commit
 .npm-cache/
+.gh-cache/
 
 # macOS metadata
 .DS_Store
