@@ -29,6 +29,7 @@ import { accountRecordKey, isAccountSlug, newAccountSlug } from './keys.js'
 import { registerAccountLoginFlow } from './login.js'
 import { importAccount, importCodexAuthFile } from './codex-import.js'
 import { ROUTER_DEFAULTS } from './router.js'
+import { redactErrorText } from './safe-text.js'
 
 /** Wire namespace and Cordis service key of the settings bridge. */
 export const BRIDGE_REMOTE_NS = 'chatgptCodexRotation'
@@ -73,11 +74,6 @@ function readConfigField(config, field, fallback) {
   return plain === undefined || plain === null ? fallback : plain
 }
 
-/** A safe one-line description of an unknown failure (never a token). */
-function safeErrorText(error) {
-  return String(error?.message ?? error).slice(0, 300)
-}
-
 /** Validate a display name supplied by the client. */
 function validateName(name) {
   const text = typeof name === 'string' ? name.trim() : ''
@@ -87,11 +83,11 @@ function validateName(name) {
   return text
 }
 
-/** Map an engine error onto the bridge's error type, keeping its code. */
+/** Map an engine error onto the bridge's error type: redacted text + stable code. */
 function asBridgeError(error) {
   if (error instanceof BridgeError) return error
-  const code = typeof error?.code === 'string' ? error.code : 'OPERATION_FAILED'
-  return new BridgeError(safeErrorText(error), code)
+  const { text, code } = redactErrorText(error)
+  return new BridgeError(text, code)
 }
 
 /**
@@ -329,7 +325,7 @@ export function createCarouselBridge({ engine, ctx, usageSource, config, logger,
       log('info', `account "${slug}" sign-in ${attempt.phase}`)
     }).catch((error) => {
       attempt.phase = 'failed'
-      attempt.error = safeErrorText(error)
+      attempt.error = redactErrorText(error).text
       settleAttempt(attempt)
       log('warn', `account "${slug}" sign-in failed: ${attempt.error}`)
     })
@@ -470,7 +466,7 @@ export function createCarouselBridge({ engine, ctx, usageSource, config, logger,
     try {
       credential = await importCodexAuthFile(filePath)
     } catch (error) {
-      throw new BridgeError(safeErrorText(error), 'CODEX_IMPORT_FAILED')
+      throw new BridgeError(redactErrorText(error).text, 'CODEX_IMPORT_FAILED')
     }
     return {
       accountId: typeof credential.accountId === 'string' ? credential.accountId : null,
@@ -611,7 +607,7 @@ export function installCarouselRemote(ctx, bridge, logger) {
   try {
     new CarouselRemoteGateway(ctx, bridge)
   } catch (error) {
-    logger?.warn?.(`chatgpt-codex-rotation: settings bridge not installed: ${String(error?.message ?? error)}`)
+    logger?.warn?.(`chatgpt-codex-rotation: settings bridge not installed: ${redactErrorText(error).text}`)
   }
   // cordis effect contract (runtime @deepseek-ai/cordis/lib/index.js): the
   // execute callback must return a dispose function, null/undefined, or an

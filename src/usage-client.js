@@ -42,6 +42,8 @@
  * @module @lokkie-s-org/dsh-chatgpt-codex-rotation/usage-client
  */
 
+import { redactErrorText } from './safe-text.js'
+
 /** The endpoint path on the Codex backend-api origin. Unofficial/unstable —
  * consumption contract, observed schema and degradation behavior:
  * docs/usage-mechanics.md §11. */
@@ -153,7 +155,7 @@ export class WhamUsageSource {
     try {
       result = await this.fetchUsage(credential)
     } catch (error) {
-      this.logger?.debug?.(`chatgpt-codex-rotation: wham/usage request failed: ${String(error?.message ?? error)}`)
+      this.logger?.debug?.(`chatgpt-codex-rotation: wham/usage request failed: ${redactErrorText(error).text}`)
       result = null
     }
     if (result === null) {

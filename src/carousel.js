@@ -27,6 +27,7 @@
 
 import { accountRecordKey, isAccountSlug, LEGACY_RECORD_SCOPE, MASTER_ID_PREFIX, newAccountSlug, RECORD_SCOPE, STATE_ID, stateRecordKey, ACTIVE_RECORD } from './keys.js'
 import { isOAuthCredential, isShapedRecord, jsonImage, normalizeOAuthHints } from './pi-credential.js'
+import { redactErrorText } from './safe-text.js'
 
 /** State record schema version; a future shape migration reads this. */
 export const STATE_VERSION = 1
@@ -404,7 +405,7 @@ export class CarouselEngine {
       if (key !== ACTIVE_RECORD) return
       if (this.suppressing) return
       this.propagate().catch((error) => {
-        this.log('warn', `refresh propagation failed: ${String(error?.message ?? error)}`)
+        this.log('warn', `refresh propagation failed: ${redactErrorText(error).text}`)
       })
     })
   }

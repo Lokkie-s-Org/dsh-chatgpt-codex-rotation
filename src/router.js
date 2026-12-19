@@ -36,6 +36,7 @@
  */
 
 import { isQuotaExceededError, LlmError } from '@deepseek-ai/dsh-llm'
+import { redactErrorText } from './safe-text.js'
 
 /** The harness route this plugin overlays (SPEC: Form A, one visible connection). */
 export const OUR_ROUTE = 'openai-codex'
@@ -240,7 +241,7 @@ export class CarouselRouter {
       this.log('warn', `usage source unavailable ${threshold} times in a row; running reactively (degraded mode)`)
     }
     if (error !== UNAVAILABLE) {
-      this.log('debug', `usage check for "${slug}" failed: ${String(error?.message ?? error)}`)
+      this.log('debug', `usage check for "${slug}" failed: ${redactErrorText(error).text}`)
     }
     return UNAVAILABLE
   }
@@ -303,7 +304,7 @@ export class CarouselRouter {
       // the route-level message instead of spending a request on a capped
       // account. Anything else is a bookkeeping surprise — log and proceed.
       if (error instanceof LlmError && error.code === 'ACCOUNT_QUOTA') throw error
-      this.log('warn', `proactive usage check failed open: ${String(error?.message ?? error)}`)
+      this.log('warn', `proactive usage check failed open: ${redactErrorText(error).text}`)
     }
     return config
   }
