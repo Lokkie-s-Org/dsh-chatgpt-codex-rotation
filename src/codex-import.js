@@ -32,7 +32,7 @@
  * @module @lokkie-s-org/dsh-chatgpt-codex-rotation/codex-import
  */
 
-import { readFile } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
@@ -178,22 +178,66 @@ export async function importAccount(engine, { filePath, name }) {
   return { slug }
 }
 
+/** Maximum size (bytes) accepted for an auth document before parsing. */
+export const MAX_IMPORT_BYTES = 64 * 1024
+
 /**
  * Read and map a Codex auth file from disk. The path is normalised first
  * (see resolveImportPath): a leading `~` or `$HOME` expands via
  * os.homedir(), absolute paths are used as-is, and relative paths resolve
  * against the Host process cwd.
+ *
+ * Import policy (SEC-02): the target must be a REGULAR file — directories,
+ * FIFOs and sockets are rejected before any read. Symlinks are allowed when
+ * they resolve to a regular file (`stat` follows the link; the common case
+ * is `~/.codex/auth.json` under the home root). The document is size-capped
+ * at {@link MAX_IMPORT_BYTES} (64 KiB) BEFORE reading, and the read itself
+ * is bounded (chunked, cap + one chunk) so a file that grows after the
+ * check cannot exhaust memory. The parsed document must satisfy the
+ * auth.json shape mapped by `mapCodexAuthDocument` (required tokens fields),
+ * which doubles as the schema-validation step. User-facing failures stay
+ * generic with the stable `CODEX_IMPORT_FAILED` code; detailed filesystem
+ * errors are not surfaced (diagnostics belong in host logs, not the dialog).
  * @param filePath - path to the auth document (e.g. ~/.codex/auth.json).
  * @returns the pi-ai OAuth credential shape; token values stay in-process.
- * @throws CodexImportError on empty path, read, parse or mapping failure.
+ * @throws CodexImportError on empty path, non-regular file, oversize,
+ * read, parse or mapping failure.
  */
 export async function importCodexAuthFile(filePath) {
   const resolvedPath = resolveImportPath(filePath)
   let text
   try {
-    text = await readFile(resolvedPath, 'utf8')
+    const stats = await stat(resolvedPath)
+    if (!stats.isFile()) {
+      throw new CodexImportError('the auth file path is not a regular file')
+    }
+    if (stats.size > MAX_IMPORT_BYTES) {
+      throw new CodexImportError(`the auth file exceeds the ${MAX_IMPORT_BYTES / 1024} KiB size limit`)
+    }
+    // Bounded read: never allocate more than the cap plus one chunk, even
+    // if the file grows between the stat check and the read (TOCTOU).
+    const handle = await open(resolvedPath, 'r')
+    try {
+      const chunks = []
+      let total = 0
+      const chunk = Buffer.alloc(8192)
+      while (total <= MAX_IMPORT_BYTES) {
+        const { bytesRead } = await handle.read(chunk, 0, chunk.length, null)
+        if (bytesRead === 0) break
+        total += bytesRead
+        if (total > MAX_IMPORT_BYTES) {
+          throw new CodexImportError(`the auth file exceeds the ${MAX_IMPORT_BYTES / 1024} KiB size limit`)
+        }
+        chunks.push(Buffer.from(chunk.subarray(0, bytesRead)))
+      }
+      text = Buffer.concat(chunks).toString('utf8')
+    } finally {
+      await handle.close()
+    }
   } catch (error) {
-    throw new CodexImportError(`cannot read the auth file: ${String(error?.message ?? error)}`)
+    if (error instanceof CodexImportError) throw error
+    // Minimized FS error info: generic user-facing text + stable code.
+    throw new CodexImportError('cannot read the auth file')
   }
   let document
   try {
