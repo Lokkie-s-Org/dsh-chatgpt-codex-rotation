@@ -53,6 +53,21 @@ function sameToken(a, b) {
   return a.access === b.access && a.refresh === b.refresh && a.expires === b.expires
 }
 
+/**
+ * Id-immutability guard (SEC-03): the master key a propagation pass writes
+ * must encode exactly the active account slug the same pass read. Under the
+ * serialized queue check+write is atomic; the guard also catches a drifted
+ * or wrongly-scoped key before anything commits.
+ * @param masterKey - the full record key (an `accountRecordKey` output).
+ * @param activeId - the active account slug from the same pass's state read.
+ * @returns true when the key encodes exactly this slug.
+ */
+export function masterKeyMatchesActive(masterKey, activeId) {
+  if (typeof masterKey !== 'string' || typeof activeId !== 'string') return false
+  const prefix = `${RECORD_SCOPE}/${MASTER_ID_PREFIX}`
+  return masterKey.startsWith(prefix) && masterKey.slice(prefix.length) === activeId
+}
+
 /** Error type every engine rejection carries, so callers can route on it. */
 export class CarouselError extends Error {
   /**
@@ -67,10 +82,12 @@ export class CarouselError extends Error {
 }
 
 /**
- * The carousel engine over one credential service. Every method is safe to
- * call concurrently only in the sense the credential seam offers: record
- * writes go through `modifyRecord` (serialized per key), while state updates
- * are single-writer by plugin design (one rotation path at a time).
+ * The carousel engine over one credential service. Record writes go through
+ * `modifyRecord` (serialized per key); SEC-03 adds an engine-level FIFO
+ * mutation queue ({@link CarouselEngine#enqueue}): every mutator — rotate,
+ * add, remove, propagate, sync — enters through it, so concurrent calls
+ * serialize into whole passes instead of interleaving mid-state. Each op's
+ * rejection reaches its caller without breaking the chain.
  */
 export class CarouselEngine {
   /**
@@ -86,11 +103,29 @@ export class CarouselEngine {
     // Set around this plugin's own writes to the active record so the
     // propagation listener never mistakes a rotation for a refresh.
     this.suppressing = false
+    // SEC-03 serialized mutation queue (FIFO promise chain); see enqueue().
+    this.mutationChain = Promise.resolve()
   }
 
   /** Debug/info logging helper; token values must never reach these calls. */
   log(level, message) {
     this.logger?.[level]?.(`chatgpt-codex-rotation: ${message}`)
+  }
+
+  /**
+   * SEC-03 serialized mutation queue: one mutator pass at a time, FIFO.
+   * Each operation runs after the previous settles; an operation's failure
+   * reaches its caller but never poisons the chain (the chain swallows
+   * rejections and keeps accepting work). Internal composition calls the
+   * private appliers directly — re-enqueuing from inside a queued op would
+   * deadlock the chain.
+   * @param operation - zero-arg function returning the mutation's promise.
+   * @returns the operation's own promise (its rejections reach the caller).
+   */
+  enqueue(operation) {
+    const guarded = this.mutationChain.then(() => operation(), () => operation())
+    this.mutationChain = guarded.then(() => undefined, () => undefined)
+    return guarded
   }
 
   // ---------------------------------------------------------------------
@@ -327,6 +362,11 @@ export class CarouselEngine {
    * @returns true when the master was updated.
    */
   async syncActiveMasterFromLive() {
+    return this.enqueue(() => this.#applySyncActiveMasterFromLive())
+  }
+
+  /** The queued body of CarouselEngine.syncActiveMasterFromLive; called only through the mutation queue. */
+  async #applySyncActiveMasterFromLive() {
     const state = await this.readState()
     if (state.activeId === null) return false
     const live = await this.credentials.readRecord(ACTIVE_RECORD)
@@ -350,11 +390,16 @@ export class CarouselEngine {
    * when a foreign record holds the shared active mirror.
    */
   async rotateTo(accountId) {
+    return this.enqueue(() => this.#applyRotateTo(accountId))
+  }
+
+  /** The queued body of CarouselEngine.rotateTo; called only through the mutation queue. */
+  async #applyRotateTo(accountId) {
     const state = await this.readState()
     if (!state.order.includes(accountId)) {
       throw new CarouselError(`account "${accountId}" is not in the carousel order`, 'NO_ACCOUNT')
     }
-    if (state.activeId === accountId) await this.syncActiveMasterFromLive()
+    if (state.activeId === accountId) await this.#applySyncActiveMasterFromLive()
     const master = await this.readMaster(accountId)
     if (master === undefined) {
       throw new CarouselError(`account "${accountId}" has no credential master to rotate to`, 'NO_MASTER')
@@ -412,11 +457,23 @@ export class CarouselEngine {
 
   /** One propagation pass; exported for direct testing of the guard logic. */
   async propagate() {
+    return this.enqueue(() => this.#applyPropagate())
+  }
+
+  /** The queued body of CarouselEngine.propagate; called only through the mutation queue. */
+  async #applyPropagate() {
     const record = await this.credentials.readRecord(ACTIVE_RECORD)
     if (record === undefined || record.kind !== 'grant' || !isOAuthCredential(record.payload)) return false
     const state = await this.readState()
     if (state.activeId === null) return false
     const masterKey = accountRecordKey(state.activeId)
+    // Id-immutability guard (SEC-03): the master key must encode exactly the
+    // active slug this pass read — under the queue check+write is atomic, and
+    // the guard also catches a drifted or wrongly-scoped key before commit.
+    if (!masterKeyMatchesActive(masterKey, state.activeId)) {
+      this.log('warn', 'propagation skipped: master key and active account id drifted within one pass')
+      return false
+    }
     const current = await this.credentials.readRecord(masterKey)
     const stored = current !== undefined && current.kind === 'grant' ? current.payload : undefined
     // Loop guard: when the master already holds these tokens there is
@@ -448,6 +505,11 @@ export class CarouselEngine {
    * `ROUTE_OCCUPIED` when a foreign record holds the slug's master key.
    */
   async addAccount({ name, plan, thresholds, slug }) {
+    return this.enqueue(() => this.#applyAddAccount({ name, plan, thresholds, slug }))
+  }
+
+  /** The queued body of CarouselEngine.addAccount; called only through the mutation queue. */
+  async #applyAddAccount({ name, plan, thresholds, slug }) {
     const chosen = slug ?? newAccountSlug()
     if (!isAccountSlug(chosen)) {
       throw new CarouselError(`"${slug}" is not a usable account slug`, 'BAD_SLUG')
@@ -486,6 +548,11 @@ export class CarouselEngine {
    * @returns `{ newActiveId }` — the account active after removal, if any.
    */
   async removeAccount(slug) {
+    return this.enqueue(() => this.#applyRemoveAccount(slug))
+  }
+
+  /** The queued body of CarouselEngine.removeAccount; called only through the mutation queue. */
+  async #applyRemoveAccount(slug) {
     const state = await this.readState()
     if (!state.order.includes(slug)) {
       throw new CarouselError(`account "${slug}" is not in the carousel order`, 'NO_ACCOUNT')
@@ -512,7 +579,7 @@ export class CarouselEngine {
     // Rotate before rewriting the state: rotateTo validates against the
     // order that still contains the successor, and its state write already
     // carries the new active id.
-    if (wasActive && newActiveId !== null) await this.rotateTo(newActiveId)
+    if (wasActive && newActiveId !== null) await this.#applyRotateTo(newActiveId)
     const order = state.order.filter(entry => entry !== slug)
     const accounts = Object.fromEntries(Object.entries(state.accounts).filter(([key]) => key !== slug))
     const after = await this.readState()
