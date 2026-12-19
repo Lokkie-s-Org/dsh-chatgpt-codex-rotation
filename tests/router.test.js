@@ -117,7 +117,9 @@ test('isQuotaAnomaly covers QUOTA code, quota wording, 429 status and 429 rate-l
   assert.equal(isQuotaAnomaly({ code: 'PI_AI_ERROR', message: '429 usage limit exceeded' }), true)
   assert.equal(isQuotaAnomaly({ code: 'SERVER', message: 'boom', status: 429 }), true)
   assert.equal(isQuotaAnomaly({ code: 'RATE_LIMIT', message: '429 too many requests' }), true)
-  assert.equal(isQuotaAnomaly({ code: 'RATE_LIMIT', message: 'slow down' }), false)
+  // 0.3 adapter reality: throttling wording maps to code RATE_LIMIT even
+// without a literal 429 in the message (dsh-llm-pi-ai stream.ts:83,96).
+assert.equal(isQuotaAnomaly({ code: 'RATE_LIMIT', message: 'slow down' }), true)
   assert.equal(isQuotaAnomaly({ code: 'SERVER', message: 'boom' }), false)
   assert.equal(isQuotaAnomaly(undefined), false)
 })

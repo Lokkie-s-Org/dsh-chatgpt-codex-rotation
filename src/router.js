@@ -129,7 +129,12 @@ export function isQuotaAnomaly(failure) {
   if (failure.code === 'QUOTA') return true
   if (isQuotaExceededError(message)) return true
   if (failure.status === 429) return true
-  if (failure.code === 'RATE_LIMIT' && /\b429\b/.test(message)) return true
+  // dsh-llm-pi-ai@0.3 maps both a literal 429 and general rate-limit /
+  // throttling wording to the code RATE_LIMIT (stream.ts:83,96), so the code
+  // alone is the reliable signal — the message need not carry "429".
+  // HTTP_429 covers adapters passing a raw HTTP code through (0.3
+  // BuiltinLlmFailureCode allows `HTTP_${number}`).
+  if (failure.code === 'RATE_LIMIT' || failure.code === 'HTTP_429') return true
   return false
 }
 
