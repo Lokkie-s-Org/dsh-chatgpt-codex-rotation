@@ -196,3 +196,9 @@ appears in the repository.
 ## License
 
 Released under the MIT License.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the trust boundaries, credential
+lifecycle, data-handling and redaction policies, supply-chain controls, and
+responsible-disclosure path.
