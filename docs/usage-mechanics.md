@@ -296,3 +296,60 @@ sending + reactive rotation; no local token accounting.]
 
 This design respects the operator's requirement: **429 is an anomaly, not a trigger**; local
 counting is fallback only (out of v1 scope); SIWC is excluded from quota tracking.
+
+
+## 11. Implemented Consumption Contract — `wham/usage` (v0.1.x)
+
+### Purpose
+
+The plugin reads server-truth quota consumption for each ChatGPT (Codex)
+account so routing reflects real backend usage across every client of a
+subscription — not just this harness.
+
+### Endpoint and request
+
+- `GET https://chatgpt.com/backend-api/wham/usage` (constant
+  `WHAM_USAGE_URL`, `src/usage-client.js`).
+- Headers: `Authorization: Bearer <account OAuth access token>` (from the
+  account's master credential) and, when recorded,
+  `ChatGPT-Account-Id: <credential.accountId>` so backend-api scopes the
+  reading to that account.
+- Consumed by `getUsage()` with a ~5 s timeout (`USAGE_CLIENT_DEFAULTS`),
+  a per-account cache (default 30 s) and the router's per-turn TTL cache
+  (default 60 s, `usageTtlMs`).
+
+### Observed response schema fields (consumed)
+
+- `rate_limit.primary_window` / `rate_limit.secondary_window`, each with:
+  - `limit_window_seconds` — mapped by `WINDOW_SECONDS`: `18000` → `5h`,
+    `604800` → `7d`. Unknown durations are skipped (debug-logged), never
+    fatal.
+  - `used_percent` — number, percent of the window used; non-numeric or
+    missing values skip that window.
+  - `reset_at` — epoch seconds (×1000 → ms `resetAt`); missing/non-numeric
+    → `resetAt: null`.
+- `plan_type` — optional string; recorded as the account's plan for the
+  default threshold table (autofill, never overwritten).
+- `additional_rate_limits[]` — workspace limits; acknowledged but not
+  routed on in v1 (debug-logged).
+
+### Caveat
+
+**Unofficial/unstable endpoint — schema may change without notice.** It is
+ChatGPT's internal backend-api, not a supported public API; field names,
+units and the window set can shift at any time. Code treats the payload as
+untrusted: `parseWhamUsagePayload` returns `null` for anything it cannot
+shape (non-object payload, missing `rate_limit`, no mappable windows).
+
+### Degradation contract (exact fallback)
+
+- A single failed or unparseable reading (`null` from `getUsage`) never
+  blocks a request: that turn falls back to the optimistic send.
+- The router counts consecutive unavailable reads; after
+  `degradedAfterFailures` (default **3**) the carousel enters degraded
+  (reactive-only) mode — no proactive checks, rotation on quota anomalies
+  (429/QUOTA codes) only. The settings UI shows the "Reactive mode" badge
+  with its hint.
+- A successful reading clears the failure streak and the degraded flag,
+  restoring proactive routing; disabling the `usageSourceEnabled` knob has
+  the same degraded effect by design.

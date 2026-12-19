@@ -42,7 +42,9 @@
  * @module @lokkie-s-org/dsh-chatgpt-codex-rotation/usage-client
  */
 
-/** The endpoint path on the Codex backend-api origin. */
+/** The endpoint path on the Codex backend-api origin. Unofficial/unstable —
+ * consumption contract, observed schema and degradation behavior:
+ * docs/usage-mechanics.md §11. */
 export const WHAM_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
 /** Known `limit_window_seconds` → router window ids. */
@@ -80,6 +82,8 @@ export function mapWindow(window, logger) {
  * an own `planType` property when the payload names a plan), or null when
  * the document carries no routable windows (missing/empty rate_limit).
  */
+// Untrusted-input contract (docs/usage-mechanics.md §11): anything that
+// cannot be shaped answers null — callers treat null as "usage unavailable".
 export function parseWhamUsagePayload(payload, logger) {
   if (payload === null || typeof payload !== 'object') return null
   const rateLimit = payload.rate_limit
@@ -171,6 +175,9 @@ export class WhamUsageSource {
     if (typeof credential.accountId === 'string' && credential.accountId !== '') {
       headers['chatgpt-account-id'] = credential.accountId
     }
+    // Unofficial endpoint: unparseable or failing payloads degrade per
+    // docs/usage-mechanics.md §11 (null → reactive-only after the failure
+    // threshold), never blocking the request.
     const response = await this.fetchImpl(WHAM_USAGE_URL, {
       method: 'GET',
       headers,
