@@ -1,0 +1,12 @@
+# ChatGPT Codex carousel, host half:
+#   - the carousel plugin row. The plugin owns per-account credential masters
+#     and the carousel order in its own credential scope, rotates the shared
+#     `llm-pi-ai/openai-codex` active record between them, and routes around
+#     usage caps on the pi-ai openai-codex route. No configuration is required:
+#     accounts are added from the bundle's Settings page — the settings/
+#     carousel UI lives in the client half (client.js plus the client.i18n.js
+#     and client.styles.js chunks). See docs/INTEGRATION.md for the mount
+#     procedure.
+- insert:
+    - id: chatgpt-codex-rotation
+      name: '@lokkie-s-org/dsh-chatgpt-codex-rotation'

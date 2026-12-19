@@ -1,0 +1,120 @@
+# Changelog — ChatGPT/Codex Rotation
+
+All notable changes to this plugin. Design decisions live in
+[DECISIONS.md](DECISIONS.md); the mount procedure in
+[INTEGRATION.md](INTEGRATION.md).
+
+## 0.1.0
+
+First public-ready release: a multi-account ChatGPT (Codex) carousel over
+the pi-ai `openai-codex` route.
+
+### Credential plane
+
+- Per-account master credential records in the plugin's own scope, a
+  shared active record (`llm-pi-ai/openai-codex`) mirrored from the active
+  master, rotation with read-before-write semantics, and refresh
+  propagation from pi-ai's locked refresh path back into masters.
+- Import of an existing Codex CLI credential document
+  (`~/.codex/auth.json`) with a secret-free preview and an explicit
+  confirmation gate.
+- Route/provider conflict detection: mirror registration, account add and
+  master writes abort with a stable `ROUTE_OCCUPIED` code when a foreign
+  record occupies an id space this plugin uses (no silent overwrite), and a
+  read-only conflict scan feeds the settings page a guidance notice.
+
+- Identity rename of the plugin's record scope to `chatgpt-codex-rotation`
+  (from `chatgpt-codex-carousel`): shaped legacy records migrate automatically
+  at init — copied into the new scope verbatim, old keys removed only after a
+  successful copy, idempotent across restarts.
+
+### Sign-in
+
+- Per-account ChatGPT (Codex) sign-in reusing pi-ai's own OAuth flow
+  (browser PKCE or headless device-code) through credential-store
+  injection; flows registered under the plugin's scope.
+- Duplicate-account detection at settle (keep/cancel prompt) so two
+  subscriptions do not silently collapse onto one credential.
+- Reauth identity stability: account masters may carry optional
+  `oauthHints` (`clientId`/`idTokenHint`/`loginHint`) captured from what the
+  flow actually issued or observed — a re-sign-in pre-fills the authorize
+  URL with the stored hints and settle refreshes them; records with nothing
+  observable keep the plain dynamic-registration path.
+
+### Routing
+
+- Proactive usage-cap routing against server-truth `wham/usage` readings
+  (5h/7d windows, percent semantics), per-turn TTL cache, plan-type
+  autofill, and configurable per-account thresholds entered as remaining
+  percent (plan defaults 85%/90%).
+- Reactive quota-anomaly rotation with prepend priority over the retry
+  listener; unified `ACCOUNT_QUOTA` error with nearest reset time when all
+  accounts are capped; degraded (reactive-only) mode after repeated usage
+  failures.
+
+### Settings page and bridge
+
+- Dedicated Settings section (carousel UI): account cards with per-window
+  usage bars, cap-zone band, threshold chips with in-place edit, reset
+  countdowns, active badge and short id chip; add/remove/rename/reorder;
+  inline sign-in attempt panels with prompt relay and cancel.
+- Host-side settings bridge over the Typert Remote gateway: live state,
+  account management, usage reads with force-refresh, sign-in attempt
+  relay; no token value ever crosses the wire.
+- Self-contained section styling (single idempotent style injection),
+  non-blocking first paint, apply self-diagnostics, and a periodic silent
+  status re-read so host-side rotation reaches the open UI.
+- Orphan account master pruning on status maintenance plus an on-demand
+  remote method.
+
+### Internationalization and tests
+
+- Inline dictionaries for English, Russian and Simplified Chinese with
+  full key parity (enforced by unit test); they and the injected
+  stylesheet ship as package-local client chunks (`client.i18n.js`,
+  `client.styles.js`) resolved build-free via the runtime's native
+  chunk mechanism.
+- Full unit-test coverage of the credential plane, engine, router, usage
+  client, import mapper, bridge and client section — all fixtures
+  synthetic.
+- Multi-account integration suite: per-account refresh isolation,
+  terminal-failure isolation (no rotation on a failed sign-in), state-
+  corruption resilience (idempotent normalize + prune, credentials retained),
+  reauth identity reuse, the route-conflict path end to end, and restart
+  (persistence) equivalence.
+
+### Packaging
+
+- Public package name `@lokkie-s-org/dsh-chatgpt-codex-rotation` (display
+  name «ChatGPT/Codex Rotation»): Plugin Manager display metadata in
+  `locale/en|ru|zh.json` (`meta.title` / `meta.description` /
+  `meta.detail`), an original `icon.svg` carousel motif, and a
+  `docs/DETAIL.md` detail-page document. Internal identifiers — credential
+  record scope, client locale namespace, error codes, chunk filenames —
+  are unchanged, so no migration is needed.
+- README Installation restructured into three labeled install channels
+  (DSH Web standard / npm registry / manual symlink) with an Updating
+  note per channel family.
+
+## 0.1.1
+
+First version published to npm; consolidates the post-0.1.0-tag identity,
+layout and CI work into a publishable state.
+
+- Identity consistency across the package: the cordis row id, the
+  credential record scope and the plugin name export are now
+  `chatgpt-codex-rotation`, and the client locale/Remote namespace is
+  `chatgptCodexRotation`; logger prefixes and apply labels follow. Legacy
+  scope records migrate automatically at init (idempotent, credentials
+  carried verbatim).
+- Layout: the settings bridge moved from the package root to
+  `src/bridge.js` (the `"./bridge"` export now maps to `./src/bridge.js`);
+  the root keeps only loader/manifest-mandated surfaces — entry `index.js`,
+  client half + chunks, cordis template.
+- CI: workflows check out with SHA-256 object format (`git init
+  --object-format=sha256`) so GitHub Actions can fetch this repository,
+  which stores SHA-256 object ids; the publish workflow's npm guard moved
+  from an invalid job-level secrets check to a step-level `$GITHUB_OUTPUT`
+  guard that no-ops green while `NPM_TOKEN` is absent.
+- Docs: README documents three install channels (DSH Web standard, npm
+  registry, manual symlink) and the per-channel Updating flow.

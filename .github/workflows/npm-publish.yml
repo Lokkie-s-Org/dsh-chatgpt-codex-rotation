@@ -1,0 +1,44 @@
+name: npm publish
+
+# Publishes to npm when a GitHub Release is published (or on manual dispatch).
+# The secrets context is not available in a job-level if, so the guard is a
+# first step computing into $GITHUB_OUTPUT; every publish-related step is
+# gated on it. With no NPM_TOKEN secret the run completes green as a no-op.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm --provenance attestation
+    steps:
+      - id: guard
+        run: echo "has=${{ secrets.NPM_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+      # Manual checkout (SHA-256 object format): actions/checkout inits with
+      # the SHA-1 default and this repo's server advertises sha256 — see
+      # ci.yml for the same rationale.
+      - if: steps.guard.outputs.has == 'true'
+        name: Checkout (SHA-256 object format)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch origin "${{ github.ref }}"
+          git checkout --detach "${{ github.sha }}"
+      - if: steps.guard.outputs.has == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22.x'
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - if: steps.guard.outputs.has == 'true'
+        run: npm ci
+      - if: steps.guard.outputs.has == 'true'
+        run: npm test --cache "$PWD/.npm-cache"
+      - if: steps.guard.outputs.has == 'true'
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

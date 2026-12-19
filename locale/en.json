@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ChatGPT/Codex Rotation",
+    "description": "Rotates your ChatGPT Codex subscriptions behind one harness-visible connection (llm-pi-ai/openai-codex), switching accounts when an account hits its usage limits. Add, rename, reorder and remove accounts on the plugin's Settings page; sign in through browser PKCE or device code, or import an existing ~/.codex/auth.json. Credentials stay in your DSH profile.",
+    "detail": "docs/DETAIL.md"
+  }
+}

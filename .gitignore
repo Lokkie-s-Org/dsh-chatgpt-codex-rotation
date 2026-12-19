@@ -1,0 +1,19 @@
+# dependencies (dev symlinks / installed packages)
+node_modules/
+
+# logs and scratch
+*.log
+tmp/
+
+# real credentials or fixtures containing real tokens — never commit.
+# Test fixtures must be synthetic ("test-..." shaped values only).
+auth.json
+.credentials.yaml
+*.real.json
+secrets/
+
+# local tooling caches — never commit
+.npm-cache/
+
+# macOS metadata
+.DS_Store

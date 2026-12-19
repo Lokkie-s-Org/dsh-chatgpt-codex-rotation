@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ChatGPT/Codex Rotation",
+    "description": "将你的多个 ChatGPT Codex 订阅轮换为一个对框架可见的连接（llm-pi-ai/openai-codex），账户达到用量上限时自动切换。可在插件的设置页面添加、重命名、排序和移除账户；登录支持浏览器 PKCE 或设备码，也可导入现有的 ~/.codex/auth.json。凭据始终保留在你的 DSH 配置文件中。",
+    "detail": "docs/DETAIL.md"
+  }
+}

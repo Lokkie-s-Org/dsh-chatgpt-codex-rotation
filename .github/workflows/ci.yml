@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  test:
+    name: node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        # >=20 per package.json engines; the suite is offline/synthetic —
+        # `npm ci` pulls the peer packages (real npm deps) from the registry.
+        node: ['20.x', '22.x', '24.x']
+    steps:
+      # Manual checkout: this repo uses SHA-256 object IDs, while
+      # actions/checkout inits its workspace with the SHA-1 default and its
+      # fetch then fails ("mismatched algorithms: client sha1; server
+      # sha256"). git init --object-format=sha256 matches the server.
+      # Fetching ${{ github.ref }} works for branch, tag and PR triggers;
+      # full history (no --depth) per the fetch-depth: 0 intent.
+      - name: Checkout (SHA-256 object format)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch origin "${{ github.ref }}"
+          git checkout --detach "${{ github.sha }}"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test --cache "$PWD/.npm-cache"
