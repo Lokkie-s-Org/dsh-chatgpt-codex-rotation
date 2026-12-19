@@ -101,16 +101,21 @@ function printResolvedVersions(pins) {
   const deps = [
     '@deepseek-ai/dsh-authorization', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-llm',
     '@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/schemastery', '@earendil-works/pi-ai',
-    'react', 'cordis', '@lokkie-s-org/dsh-chatgpt-codex-rotation',
+    'react', '@deepseek-ai/cordis', '@lokkie-s-org/dsh-chatgpt-codex-rotation',
   ]
   console.log(`[ci-leg] provisioned profile at .ci-leg/ (DSH ${pins.dsh}, pi-ai ${pins.piAi}, schemastery ${pins.schemastery}):`)
   for (const dep of deps) {
+    // Prefer the exports subpath; fall back to a file read for packages
+    // that do not export ./package.json (pi-ai, cordis).
+    let version
     try {
-      const pkg = require(`${dep}/package.json`)
-      console.log(`[ci-leg]   ${dep}@${pkg.version}`)
+      version = require(`${dep}/package.json`).version
     } catch {
-      console.log(`[ci-leg]   ${dep}: (not installed — optional resolution)`)
+      try {
+        version = JSON.parse(readFileSync(path.join(REPO, '.ci-leg', 'node_modules', dep, 'package.json'), 'utf8')).version
+      } catch { /* optional resolution — reported below */ }
     }
+    console.log(version === undefined ? `[ci-leg]   ${dep}: (not installed — optional resolution)` : `[ci-leg]   ${dep}@${version}`)
   }
 }
 
