@@ -384,3 +384,32 @@ Findings against the runtime (all anchors read 2026-12-18):
   the D17 percent-units rework, which drops the second margin shave entirely.
 - **2.4** — the router test's `usageTtlMs: 100` override vs the 60 s constant
   is intentional (fast cache-expiry assertion), not a drift.
+
+
+## 0.3 compatibility & hardening (T50)
+
+- **D20** — Peer ranges widened for the 0.3 wave: `@deepseek-ai/schemastery`
+  `>=3.19.0 <3.21.0-0` (dsh-llm@0.3.0-rc.4 depends on `~3.20.1`; every
+  builder the Config schema uses exists in 3.20.1) and
+  `@earendil-works/pi-ai` `>=1.4.0 <2.0.0` (the coupling is shape-only — no
+  imports; the OAuth credential base type is identical between pi-ai 1.4.0
+  and 1.9.x). Verified with a scratch target-like install (pi-ai 1.4.0 +
+  schemastery 3.20.1 + the four DSH peers at 0.3.0-rc.4 + a `file:` dep on
+  the plugin): `added 101 packages`, zero ERESOLVE/peer conflicts.
+- **D21** — The quota-anomaly matcher is adapted to the 0.3 adapter
+  reality: dsh-llm-pi-ai@0.3.0-rc.4 (stream.ts:83,96) maps both a literal 429
+  and general rate-limit/throttling wording to the code `RATE_LIMIT`, so the
+  code alone is the reliable signal (the message need not carry "429").
+  `HTTP_429` is additionally recognized as a defensive case for adapters that
+  pass a raw HTTP code through (0.3 `BuiltinLlmFailureCode` allows
+  `HTTP_${number}`).
+- Hardening policy recorded with the T50 commits: SEC-01 one redaction
+  vocabulary (`src/safe-text.js`) for every user-facing error text and log
+  line; SEC-02 import policy — regular-file requirement, 64 KiB cap checked
+  before reading plus a bounded-read guard (TOCTOU), symlinks allowed when
+  they resolve to a regular file, minimized FS errors in user-facing text;
+  SEC-03 engine mutations serialized through a FIFO promise queue
+  (`enqueue()`) with an id-immutability guard on propagation — chosen over
+  CAS/versioning because the engine is single-process and a queue needs no
+  state-schema change; SEC-04 usage cache keys prefer accountId, else a
+  sha256 digest of the access token (no raw token in the key).

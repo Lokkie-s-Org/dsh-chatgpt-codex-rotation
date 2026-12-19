@@ -353,3 +353,9 @@ shape (non-object payload, missing `rate_limit`, no mappable windows).
 - A successful reading clears the failure streak and the degraded flag,
   restoring proactive routing; disabling the `usageSourceEnabled` knob has
   the same degraded effect by design.
+
+Contract coverage (T50 REL-01): `tests/usage-contract.js` pins this §11
+degradation behavior with synthetic fixtures — timeout, malformed JSON,
+HTTP 401/429/5xx, schema drift (unknown window duration, non-numeric
+`used_percent`, missing `reset_at`, `additional_rate_limits` present) and
+single-attempt semantics (one fetch per cache miss, no internal retry).
