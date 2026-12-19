@@ -43,15 +43,15 @@
   "files": [
     "index.js",
     "client.js",
-    "client.styles.js",
     "client.i18n.js",
-    "cordis.patch.yml",
+    "client.styles.js",
+    "src",
     "locale/*.json",
     "icon.svg",
+    "cordis.patch.yml",
     "README.md",
-    "src",
-    "docs",
-    "tests"
+    "LICENSE",
+    "docs/CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {
