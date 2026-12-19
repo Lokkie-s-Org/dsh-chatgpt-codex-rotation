@@ -67,12 +67,18 @@ installed package's code requires a `dsh web` restart.
 
 ### Option 2 — npm registry
 
-Once published as `@lokkie-s-org/dsh-chatgpt-codex-rotation`, add it by
-package name through **Add plugin** or the **Discover** tab (the
-experimental Custom plugin indexes also support browsing added indexes).
-Updates arrive as npm versions through the same manager. Publish
-readiness: the npm scope `lokkie-s-org` must be owned by the publisher's
-npm account/org before the first publish.
+The package is live on npm as `@lokkie-s-org/dsh-chatgpt-codex-rotation`
+(public, provenance-attested, with npm trusted publishing configured). Add
+it by package name through **Add plugin** or the **Discover** tab (the
+experimental Custom plugin indexes also support browsing added indexes), or
+install the dependency directly into your DSH Web profile:
+
+```sh
+npm i @lokkie-s-org/dsh-chatgpt-codex-rotation
+```
+
+Either way the manager mounts the bundle, and updates arrive as npm
+versions through it.
 
 ### Option 3 — Manual symlink (development / offline)
 
