@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
       '.ccc-page p{margin:0;}',
       '.ccc-page h3{margin:0;font-size:16px;font-weight:600;color:var(--dsw-alias-label-primary,inherit);}',
       '.ccc-description{max-width:76ch;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-secondary,rgba(255,255,255,.65));}',
+      '.ccc-connection-hint{max-width:76ch;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary,rgba(255,255,255,.65));}',
       '.ccc-status-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}',
       '.ccc-status-strip button{margin-left:auto;}',
       '.ccc-cards{display:flex;flex-direction:column;gap:12px;}',

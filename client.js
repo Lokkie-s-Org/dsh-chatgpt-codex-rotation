@@ -1075,6 +1075,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'ccc-page' },
         h('h3', null, t('title')),
         h('p', { className: 'ccc-description' }, t('description')),
+        h('p', { className: 'ccc-connection-hint' }, t('connectionHint')),
         // Bridge failures surface as a visible alert while the status
         // read is down; the next successful load clears them.
         projection.bridge.error
