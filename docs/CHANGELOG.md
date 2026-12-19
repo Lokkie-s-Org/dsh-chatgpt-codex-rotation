@@ -118,3 +118,22 @@ layout and CI work into a publishable state.
   guard that no-ops green while `NPM_TOKEN` is absent.
 - Docs: README documents three install channels (DSH Web standard, npm
   registry, manual symlink) and the per-channel Updating flow.
+
+
+## 0.1.2
+
+- README install option 2 now presents the published package: live on npm
+  (public, provenance-attested, trusted publishing configured), add by
+  name through the plugin manager or `npm i
+  @lokkie-s-org/dsh-chatgpt-codex-rotation`.
+- docs/usage-mechanics.md §11: implemented `wham/usage` consumption
+  contract — purpose, endpoint/request shape, observed schema fields, the
+  unofficial/unstable-schema caveat and the exact degradation behavior;
+  cross-referenced from the fetch/parse sites in src/usage-client.js.
+- Settings UI: a connection hint (en/ru/zh, key `connectionHint`)
+  clarifies that ChatGPT subscription accounts connect through the
+  plugin's ChatGPT/Codex Rotation connection, not the native pi-ai/OpenAI
+  sign-in.
+- npm tarball slimmed to the runtime surface plus README/LICENSE and
+  docs/CHANGELOG.md — tests and research docs stay in the repo, out of
+  the published package.
