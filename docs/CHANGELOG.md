@@ -137,3 +137,5 @@ layout and CI work into a publishable state.
 - npm tarball slimmed to the runtime surface plus README/LICENSE and
   docs/CHANGELOG.md — tests and research docs stay in the repo, out of
   the published package.
+- Dedupe usage TTL default: bridge.js now falls back to
+  ROUTER_DEFAULTS.usageTtlMs (single source of truth).

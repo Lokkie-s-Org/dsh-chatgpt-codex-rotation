@@ -28,6 +28,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { accountRecordKey, isAccountSlug, newAccountSlug } from './keys.js'
 import { registerAccountLoginFlow } from './login.js'
 import { importAccount, importCodexAuthFile } from './codex-import.js'
+import { ROUTER_DEFAULTS } from './router.js'
 
 /** Wire namespace and Cordis service key of the settings bridge. */
 export const BRIDGE_REMOTE_NS = 'chatgptCodexRotation'
@@ -171,7 +172,7 @@ export function createCarouselBridge({ engine, ctx, usageSource, config, logger,
       })),
       knobs: {
         usageSourceEnabled: readConfigField(config, 'usageSourceEnabled', true),
-        usageTtlMs: readConfigField(config, 'usageTtlMs', 60_000),
+        usageTtlMs: readConfigField(config, 'usageTtlMs', ROUTER_DEFAULTS.usageTtlMs),
         degradedAfterFailures: readConfigField(config, 'degradedAfterFailures', 3),
       },
     }
