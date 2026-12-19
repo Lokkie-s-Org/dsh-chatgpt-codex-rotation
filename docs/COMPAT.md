@@ -73,3 +73,11 @@ not admit `0.3.x` prereleases to `>=0.2.2-rc.5 <0.4.0-0` alone (D22).
 6. **node coverage** — CI legs run node 22.x only; `engines >=20` is declared
    and the suite is offline/synthetic, but 20.x/24.x are not executed by the
    current matrix.
+7. **Plugins-page cards vs patch provisioning** — the plugin manager's bundle
+   card group is derived from the install ledger, so environments provisioned
+   through a `cordis.patch.yml` insert (like `scripts/smoke-03.sh`) show no
+   package card on the Plugins page; the functional surface is the Settings
+   section ("ChatGPT accounts"), verified in the browser wave on DSH
+   0.3.0-rc.4 (section nav, connection hint, seeded account cards,
+   usage-unavailable fallback, Move up/down reordering). UI/npx installs write
+   the ledger and show the card as usual.
