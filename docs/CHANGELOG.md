@@ -139,3 +139,34 @@ layout and CI work into a publishable state.
   the published package.
 - Dedupe usage TTL default: bridge.js now falls back to
   ROUTER_DEFAULTS.usageTtlMs (single source of truth).
+
+## 0.2.0 — 2026-12-19
+
+DSH 0.3 compatibility, security hardening, and the CI/docs baseline.
+
+- DSH 0.3.0-rc.4 compatibility: peer ranges widened to
+  `@deepseek-ai/schemastery >=3.19.0 <3.21.0-0` and
+  `@earendil-works/pi-ai >=1.4.0 <2.0.0`, with the DSH peers declared as
+  `>=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0` (D22 — npm's strict
+  prerelease rule otherwise rejects the 0.3 prerelease line). Host APIs
+  verified against both legs, including the 0.3 waterfall payloads.
+- Security hardening SEC-01..SEC-04: centralized redaction vocabulary
+  (`src/safe-text.js`) for every user-facing error text and log line;
+  server-side import policy with a size cap checked before reading,
+  regular-file requirement, TOCTOU bounded-read guard and schema
+  validation; FIFO credential mutation queue with an id-immutability
+  guard on propagation; usage cache keys prefer accountId, else a sha256
+  digest of the access token (no raw token in the key).
+- REL-01: wham/usage consumption contract tests — snapshot shape, TTL
+  caching, and graceful degradation on malformed payloads.
+- HTTP_429 defensive matcher (D21): the quota-anomaly recognizer accepts
+  the 0.3 adapter's mapped `RATE_LIMIT` code plus raw `HTTP_<n>` codes
+  from adapters that pass them through.
+- Two-leg CI matrix: 0.2.2-rc.5 × 0.3.0-rc.4, each leg provisioning a
+  scratch target-like profile (`.ci-leg/`) and running 14 integration
+  scenarios against real published deps (`scripts/ci-leg.mjs`).
+- Docs: `docs/COMPAT.md` (tested configurations vs declared ranges,
+  known limitations) and `SECURITY.md` (trust boundaries, credential
+  lifecycle, data handling, redaction, supply chain, disclosure).
+- Smoke provisioner `scripts/smoke-03.sh`: scratch DSH web environment
+  with synthetic seeded credentials for browser smokes.

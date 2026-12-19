@@ -1,6 +1,6 @@
 {
   "name": "@lokkie-s-org/dsh-chatgpt-codex-rotation",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": false,
   "license": "MIT",
   "description": "Multi-account ChatGPT (Codex) carousel over the pi-ai openai-codex route: per-account credential masters, quota-aware rotation, one harness-visible connection",

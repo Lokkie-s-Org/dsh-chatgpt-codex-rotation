@@ -225,7 +225,7 @@ test('1 plugin load: apply mounts engine + routing + bridge; leg resolves clean'
   for (const pkg of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-authorization', '@deepseek-ai/dsh-typert-protocol']) {
     assert.equal(require(`${pkg}/package.json`).version, legDsh, `${pkg} must resolve at the leg version`)
   }
-  assert.equal(require('@lokkie-s-org/dsh-chatgpt-codex-rotation/package.json').version, '0.1.2')
+  assert.equal(require('@lokkie-s-org/dsh-chatgpt-codex-rotation/package.json').version, '0.2.0')
   // Identity + manifest surface intact under the leg's real schemastery.
   assert.equal(hostName, 'chatgpt-codex-rotation')
   assert.deepEqual(hostInject, ['credentials', 'authorization'])
