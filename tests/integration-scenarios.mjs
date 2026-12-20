@@ -735,6 +735,16 @@ test('15 — openai-codex pi-ai provider route registers from the bundle patch a
   const adapterRegistrations = []
   const directoryCalls = []
   const flows = []
+  const providerRegistrations = []
+  // Recording piAiProviders seam double: register(provider, profile) records
+  // the call and hands back the replacement/withdrawal handle the row wires
+  // into its loader/volatile-update path.
+  const makePiAiProvidersDouble = (registrations) => ({
+    register: (provider, profile) => {
+      registrations.push({ provider, profile })
+      return { replace: () => {}, dispose: () => {} }
+    },
+  })
   const logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const runEffect = (fn, label) => {
     const result = fn()
@@ -758,6 +768,10 @@ test('15 — openai-codex pi-ai provider route registers from the bundle patch a
   const ctx = {
     credentials: makeStore(),
     logger,
+    // Explicit pi-ai providers seam: the provider row can register against it
+    // on a bare ctx (no reflect wiring); mounting the adapter replaces it with
+    // the real registry service via reflect.provide.
+    piAiProviders: makePiAiProvidersDouble(providerRegistrations),
     llm: {
       registerAdapter: (routes, adapter) => {
         const entry = { routes: [...routes], adapter }
@@ -797,4 +811,28 @@ test('15 — openai-codex pi-ai provider route registers from the bundle patch a
   // llm-pi-ai/openai-codex — the carousel's shared active-record contract.
   assert.ok(flows.length > 0, 'sign-in flows must be offered for catalog providers')
   assert.ok(JSON.stringify(flows).includes('openai-codex'), 'an openai-codex sign-in flow must be registered')
+
+  // Standalone hardening (Henry F-1 follow-up): the provider row must also
+  // mount on a bare ctx — the explicit piAiProviders double is all it needs,
+  // with no reflect wiring and no adapter row in front of it.
+  if (applyProviderRow !== undefined) {
+    const standaloneRegistrations = []
+    const bareCtx = {
+      piAiProviders: makePiAiProvidersDouble(standaloneRegistrations),
+      on: (event, callback) => { void event; void callback; return () => {} },
+      inject: (deps, cb) => { void deps; cb({ effect: runEffect, settings: { configure: () => {} } }) },
+      fiber: { entry: undefined },
+    }
+    applyProviderRow(bareCtx, structuredClone(providerRow.config))
+    assert.equal(standaloneRegistrations.length, 1, 'a bare-ctx row mount must register exactly once')
+    const registration = standaloneRegistrations[0]
+    assert.equal(registration.provider, 'openai-codex', 'the bare-ctx row must register the openai-codex route')
+    // OAuth-native shape from rowProfile (config.ts:433): only configured
+    // fields survive and the route key is dropped — a catalog route forces no
+    // credential env and restates no endpoint; pi-ai's openai-codex (env: [],
+    // defaultBaseURL https://chatgpt.com/backend-api) is inherited at resolve.
+    assert.ok(typeof registration.profile === 'object' && registration.profile !== null)
+    assert.equal(registration.profile.apiKeyEnv, undefined, 'a catalog route must not force a credential env')
+    assert.equal(registration.profile.baseURL, undefined, 'a catalog route inherits the provider endpoint')
+  }
 })
