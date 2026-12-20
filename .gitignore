@@ -22,3 +22,9 @@ secrets/
 
 # macOS metadata
 .DS_Store
+
+# Wave evidence / scratch dirs — never commit PNGs or artifacts
+.t59-evidence/
+.t52b-evidence/
+.t49-scratch/
+.t50-peer-check/

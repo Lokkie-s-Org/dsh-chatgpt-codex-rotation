@@ -170,3 +170,37 @@ DSH 0.3 compatibility, security hardening, and the CI/docs baseline.
   lifecycle, data handling, redaction, supply chain, disclosure).
 - Smoke provisioner `scripts/smoke-03.sh`: scratch DSH web environment
   with synthetic seeded credentials for browser smokes.
+
+## 0.3.0 — 2026-12-20
+
+Self-contained route registration: the bundle mounts its own OAuth-native
+`openai-codex` pi-ai route, and the verification surface grew with it.
+
+- Self-contained provider registration (D24): the bundle patch now inserts
+  an `@deepseek-ai/dsh-llm-pi-ai/provider` row
+  (`chatgpt-codex-rotation-openai-codex`, config `provider: openai-codex`)
+  alongside the plugin row. A provider row registers the route through the
+  adapter's `piAiProviders` service without restating its `providers`
+  dictionary, so it is idempotent by row id and coexists with profiles that
+  already carry an llm-pi-ai row or Models-page routes.
+  `@deepseek-ai/dsh-llm-pi-ai` joined peerDependencies at the same DSH
+  disjunction range.
+- OAuth-native route shape: `openai-codex` names an installed pi-ai catalog
+  provider (`env: []`, defaultBaseURL `https://chatgpt.com/backend-api`), so
+  endpoint, protocol and model catalog are inherited; sign-in credentials
+  land at `llm-pi-ai/openai-codex` — the carousel's shared active record —
+  with no code change on the plugin side.
+- Smoke seed carries the pi-ai accountId claim contract: seeded synthetic
+  tokens are schema-valid JWTs whose payload nests
+  `https://api.openai.com/auth.chatgpt_account_id`, matching pi-ai's
+  openai-codex `extractAccountId` path; the seed self-verifies offline.
+- Scenario 15 (`tests/integration-scenarios.mjs`) mounts the real adapter +
+  provider row against seam doubles: a self-contained recording
+  `piAiProviders` mock proves the row mounts standalone on a bare ctx and
+  asserts `register('openai-codex')` with the OAuth-native profile shape,
+  plus the dormant-to-registered llm route-table evidence. Version-aware:
+  the 0.2 leg keeps the providers-dict fallback path.
+- CI legs now run 15 integration scenarios (was 14); each leg provisions
+  `@deepseek-ai/dsh-llm-pi-ai` at the leg version plus a harness-only `yaml`
+  dep for patch assertions. The smoke provisioner registers the bundle in
+  the profile's `dsh.profile.bundles` so the bundle layer composes.
