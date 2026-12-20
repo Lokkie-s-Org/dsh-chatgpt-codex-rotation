@@ -51,20 +51,45 @@ EOF
   echo "[smoke-03] provisioned .smoke-03/ at DSH $DSH_VERSION"
 else
   echo "[smoke-03] reusing provisioned profile (marker exists; rm -rf .smoke-03 to force)"
+  # Source edits must propagate on reuse: drop the installed plugin copy so
+  # npm re-copies it with --install-links (other deps stay cached).
+  rm -rf "$SCRATCH/node_modules/@lokkie-s-org/dsh-chatgpt-codex-rotation"
+  (cd "$SCRATCH" && npm install --install-links --no-audit --no-fund --cache "$REPO/.npm-cache")
 fi
 
-# --- 2. Profile composition: insert the plugin row ----------------------------
+# --- 2. Profile composition: user patch layer + bundle registration ----------
 # dsh materializes the web profile under $DSH_HOME/profiles/web/ (cordis.yml
-# + cordis.patch.yml); the patch is regenerated here before every boot, and
-# prepareProfile leaves an existing patch file alone.
+# + cordis.patch.yml + package.json); existing files are left alone. The user
+# patch layer is regenerated here before every boot; the bundle layer carries
+# the plugin + provider rows (registered in step 2b), so operator overrides —
+# and only those — belong here.
 mkdir -p "$SCRATCH/home/profiles/web"
 cat > "$SCRATCH/home/profiles/web/cordis.patch.yml" <<'EOF'
-# Patch layer for this scratch dsh profile, applied after every bundle layer:
-# a top-level YAML array of loader patch entries (id-targeted overrides,
-# disables, and insert lists; `!!js` expressions allowed).
-- insert:
-    - id: chatgpt-codex-rotation
-      name: "@lokkie-s-org/dsh-chatgpt-codex-rotation"
+# User patch layer for this scratch dsh profile, applied after every bundle
+# layer: a top-level YAML array of loader patch entries (id-targeted
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+# Kept empty on purpose — the chatgpt-codex-rotation bundle registers its own
+# rows (plugin + openai-codex pi-ai provider) via dsh.profile.bundles below.
+[]
+EOF
+
+# --- 2b. Bundle registration: list the bundle in the profile manifest --------
+# A bundle's cordis.patch.yml composes only when the package is named in the
+# profile's dsh.profile.bundles (ordered; later bundles win duplicates).
+node - "$SCRATCH/home/profiles/web/package.json" <<'EOF'
+const fs = require('fs')
+const file = process.argv[2]
+const pkg = fs.existsSync(file)
+  ? JSON.parse(fs.readFileSync(file, 'utf8'))
+  : { name: 'dsh-profile-web', private: true }
+pkg.dsh = pkg.dsh || {}
+pkg.dsh.profile = pkg.dsh.profile || {}
+const bundles = pkg.dsh.profile.bundles = pkg.dsh.profile.bundles || []
+if (!bundles.includes('@lokkie-s-org/dsh-chatgpt-codex-rotation')) {
+  bundles.push('@lokkie-s-org/dsh-chatgpt-codex-rotation')
+}
+fs.writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
+console.log('[smoke-03] bundle registered in profile dsh.profile.bundles')
 EOF
 
 # --- 3. Synthetic credential seeding ------------------------------------------
@@ -191,9 +216,11 @@ fi
 # URL banner — host plugin logs do not land in server.log.)
 DUMP="$(DSH_HOME="$SCRATCH/home" "$SCRATCH/node_modules/.bin/dsh" --profile web --dump-config 2>/dev/null || true)"
 if printf '%s\n' "$DUMP" | grep -q "chatgpt-codex-rotation" \
+   && printf '%s\n' "$DUMP" | grep -q "@deepseek-ai/dsh-llm-pi-ai/provider" \
+   && printf '%s\n' "$DUMP" | grep -q "openai-codex" \
    && printf '%s\n' "$DUMP" | grep -q "@deepseek-ai/dsh-authorization" \
    && printf '%s\n' "$DUMP" | grep -q "@deepseek-ai/dsh-credentials"; then
-  echo "[smoke-03] evidence: remote registration OK — plugin row + authorization/credentials services in composed profile"
+  echo "[smoke-03] evidence: remote registration OK — plugin + pi-ai provider rows and authorization/credentials services in composed profile"
 else
   echo "[smoke-03] FAIL: plugin or a required host service is absent from the composed profile" >&2
   printf '%s\n' "$DUMP" | tail -5 >&2 || true
