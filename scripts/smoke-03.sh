@@ -103,10 +103,26 @@ const fs = require('fs')
 const path = require('path')
 const scratch = process.argv[2]
 const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
-const jwt = (claims) => `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url(claims)}.smoke-test-signature`
+const jwt = (claims) => `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url(claims)}.smoke-test-signature`
+// pi-ai's openai-codex provider derives the account id from the bearer JWT via
+// extractAccountId (@earendil-works/pi-ai dist/api/openai-codex-responses.js
+// :1268): a 3-part token whose base64 payload carries the nested claim
+// "https://api.openai.com/auth".chatgpt_account_id. Every seeded token uses
+// that shape so the route can derive an account id; all values are synthetic.
+const codexClaims = (accountId, slug) => ({
+  iss: 'https://auth.openai.com',
+  aud: 'smoke-codex-cli',
+  sub: accountId,
+  slug,
+  smoke: true,
+  'https://api.openai.com/auth': {
+    chatgpt_account_id: accountId,
+    chatgpt_user_id: `user-${slug}-smoke`,
+  },
+})
 const account = (slug, accountId) => ({
   type: 'oauth',
-  access: jwt({ sub: accountId, slug, smoke: true }),
+  access: jwt(codexClaims(accountId, slug)),
   refresh: `smoke-refresh-${slug}-token`,
   expires: Date.now() + 3600000,
   accountId,
@@ -156,7 +172,7 @@ const authJson = {
   auth_mode: 'chatgpt',
   OPENAI_API_KEY: null,
   tokens: {
-    id_token: jwt({ sub: 'acct-demo-smoke', smoke: true }),
+    id_token: jwt(codexClaims(demo.accountId, 'demo')),
     access_token: demo.access,
     refresh_token: demo.refresh,
     account_id: demo.accountId,
@@ -165,6 +181,27 @@ const authJson = {
 }
 fs.writeFileSync(path.join(scratch, 'seed', 'auth.json'), `${JSON.stringify(authJson, null, 2)}\n`)
 console.log('[smoke-03] seeded synthetic credentials (home/.credentials.yaml) + seed/auth.json import fixture')
+// Offline contract check: every seeded oauth token must satisfy pi-ai's
+// openai-codex extractAccountId path (3-part JWT, base64 payload, nested
+// chatgpt_account_id claim matching the record's accountId).
+const extractAccountId = (token) => {
+  const parts = token.split('.')
+  if (parts.length !== 3) throw new Error('Invalid token')
+  const payload = JSON.parse(atob(parts[1]))
+  const accountId = payload?.['https://api.openai.com/auth']?.chatgpt_account_id
+  if (!accountId) throw new Error('No account ID in token')
+  return accountId
+}
+for (const rec of [demo, sandbox]) {
+  const extracted = extractAccountId(rec.access)
+  if (extracted !== rec.accountId) {
+    throw new Error(`seed claim mismatch: extracted ${extracted}, record says ${rec.accountId}`)
+  }
+}
+if (extractAccountId(authJson.tokens.id_token) !== demo.accountId) {
+  throw new Error('seed auth.json id_token claim mismatch')
+}
+console.log('[smoke-03] seed contract check: pi-ai accountId extraction OK for demo/sandbox grants + import fixture')
 EOF
 
 # --- 4. Replace any previous server --------------------------------------------
