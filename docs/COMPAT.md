@@ -12,19 +12,22 @@ than the tested points.
 
 | Leg | DSH stack (authorization / credentials / llm / typert-protocol) | node | react | pi-ai | schemastery | cordis (auto) | Integration scenarios |
 |---|---|---|---|---|---|---|---|
-| 0.2 | 0.2.2-rc.5 | 22.x | 19.3.1 | 1.9.1 | 3.19.0 | 4.1.0 | 14/14 |
-| 0.3 | 0.3.0-rc.4 | 22.x | 19.3.1 | 1.4.0 | 3.20.1 | 4.2.1 | 14/14 |
+| 0.2 | 0.2.2-rc.5 | 22.x | 19.3.1 | 1.9.1 | 3.19.0 | 4.1.0 | 15/15 |
+| 0.3 | 0.3.0-rc.4 | 22.x | 19.3.1 | 1.4.0 | 3.20.1 | 4.2.1 | 15/15 |
 
 - The unit suite (212 cases) runs on every leg before the integration
   scenarios (`npm ci` + `npm test`).
 - cordis resolves automatically from the DSH peers' ranges (`~4.1.0` on the
   0.2 leg, `~4.2.1` on the 0.3 leg); it is never pinned directly by the
   plugin.
+- each leg also installs `@deepseek-ai/dsh-llm-pi-ai` at the leg version
+  (lockstep with the DSH peers) plus a harness-only `yaml` dep, so the
+  provider-row scenario mounts the real pi-ai adapter.
 - Scenario list (`tests/integration-scenarios.mjs`): plugin load, credential
   plane, login flow, rotation, usage refresh, quota-error rotation, Remote
   bridge, settings section, React 19 contract, HMR/remount, duplicate
   registration, missing credential service, malformed records, no token
-  leakage.
+  leakage, openai-codex provider route registration.
 - Every leg prints its resolved versions as evidence lines; all fixture
   values are synthetic (`test-*` tokens, fake JWTs) — no real credentials in
   CI output or fixtures.

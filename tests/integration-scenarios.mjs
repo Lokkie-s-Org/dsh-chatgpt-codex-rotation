@@ -21,6 +21,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { parse as parseYaml } from 'yaml'
 
 // REAL leg deps (bare specifiers resolve to the leg profile's node_modules).
 import { LlmError } from '@deepseek-ai/dsh-llm'
@@ -696,4 +697,104 @@ test('14 no token leakage: log surfaces stay free of fixture secrets', async () 
   assert.match(redacted.text, /sk-\*\*\*/)
   assert.match(redacted.text, /\[email\]/)
   assert.equal(redacted.code, 'OPERATION_FAILED')
+})
+
+test('15 — openai-codex pi-ai provider route registers from the bundle patch alone', async () => {
+  // Composition truth: the bundle patch inserts the plugin row AND an
+  // OAuth-native pi-ai provider row for openai-codex, and names no
+  // extra-provider / subagent package (requirement 5).
+  const patchText = readFileSync(path.join(PLUGIN_DIR, 'cordis.patch.yml'), 'utf8')
+  // The patch dialect allows a top-level array of entries or a single mapping;
+  // flatten whichever form the file uses to its inserted rows.
+  const parsedPatch = parseYaml(patchText)
+  const patches = Array.isArray(parsedPatch) ? parsedPatch : [parsedPatch]
+  const rows = patches.flatMap((entry) => entry?.insert ?? [])
+  assert.ok(Array.isArray(rows) && rows.length > 0, 'bundle patch must be an insert list')
+  const pluginRow = rows.find((row) => row.id === 'chatgpt-codex-rotation')
+  assert.ok(pluginRow !== undefined && pluginRow.name === '@lokkie-s-org/dsh-chatgpt-codex-rotation')
+  const providerRow = rows.find((row) => row.name === '@deepseek-ai/dsh-llm-pi-ai/provider')
+  assert.ok(providerRow !== undefined, 'bundle patch must insert the pi-ai provider row')
+  assert.equal(providerRow.config.provider, 'openai-codex')
+  for (const forbidden of ['dsh-provider-extra', 'dsh-subagent-codex', 'dsh-chatgpt-sub', 'vm-session-toolkit']) {
+    assert.ok(!patchText.includes(forbidden), `bundle patch must not name ${forbidden}`)
+  }
+
+  // Runtime truth: mount the REAL adapter + provider row against seam doubles
+  // (the leg profile carries no provider-extra/subagent-codex packages). The
+  // adapter's llm route table must gain 'openai-codex' — the key
+  // delegate_architect selects via GenerateOptions.provider — so resolution
+  // cannot end in NO_ADAPTER. Catalog inheritance is proven by the row being
+  // serviceable with only a route key: hand-declared routes would require
+  // api/baseURL/models, and pi-ai's openai-codex is OAuth-only (env: []).
+  const { apply: applyAdapter } = await import('@deepseek-ai/dsh-llm-pi-ai')
+  // Version-aware registration surface: 0.3+ ships the provider-row plugin
+  // (`@deepseek-ai/dsh-llm-pi-ai/provider` — the bundle patch's mechanism);
+  // 0.2 registers routes through the adapter row's `providers` dict only.
+  let applyProviderRow
+  try { ({ apply: applyProviderRow } = await import('@deepseek-ai/dsh-llm-pi-ai/provider')) } catch { /* 0.2 leg */ }
+  const adapterRegistrations = []
+  const directoryCalls = []
+  const flows = []
+  const logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+  const runEffect = (fn, label) => {
+    const result = fn()
+    if (result !== null && typeof result === 'object' && typeof result.next === 'function') {
+      // cordis generators yield their disposer after the body's first suspension.
+      const { value } = result.next()
+      return value
+    }
+    return typeof result === 'function' ? result : null
+  }
+  // cordis inject hands the callback a child ctx whose injected services are
+  // properties: settings.configure for the settings seam, authorization.registerFlow
+  // for the sign-in seam (logger rides along for the guard's warn path).
+  const childCtx = {
+    effect: runEffect,
+    on: (event, callback) => { void event; void callback; return () => {} },
+    logger,
+    settings: { configure: () => {} },
+    authorization: { registerFlow: (flow) => { flows.push(flow); return () => {} } },
+  }
+  const ctx = {
+    credentials: makeStore(),
+    logger,
+    llm: {
+      registerAdapter: (routes, adapter) => {
+        const entry = { routes: [...routes], adapter }
+        adapterRegistrations.push(entry)
+        return { replace: (next) => { entry.routes = [...next] }, dispose: () => {} }
+      },
+      registerConfigurableProviders: (entries) => { directoryCalls.push(entries); return { dispose: () => {} } },
+      registerModelDiscovery: () => ({ dispose: () => {} }),
+    },
+    on: (event, callback) => { void event; void callback; return () => {} },
+    effect: runEffect,
+    inject: (deps, cb) => { void deps; cb(childCtx) },
+    get: (key) => (key === 'credentials' ? ctx.credentials : undefined),
+    waterfall: (event, request, headers, next) => { void event; void request; return next(headers) },
+    reflect: { provide: (key, value) => { ctx[key] = value } },
+    fiber: { entry: undefined },
+  }
+  if (applyProviderRow !== undefined) {
+    // Dormant bare mount: an empty providers dict registers no llm routes.
+    applyAdapter(ctx, { providers: { get: () => ({}) } })
+    assert.equal(adapterRegistrations.length, 0, 'a dormant bare mount must not register llm routes')
+    assert.ok(directoryCalls.length >= 1, 'the installed catalog must be configurable from mount')
+    // The provider row supplies the openai-codex profile; the registry publishes
+    // it to the adapter, which registers the route with the llm service.
+    applyProviderRow(ctx, structuredClone(providerRow.config))
+    assert.ok(adapterRegistrations.length >= 1, 'the provider row must make the adapter register its route')
+  } else {
+    // 0.2: the adapter row's providers dict is the only route surface; an
+    // openai-codex entry inherits the installed catalog (OAuth-native).
+    applyAdapter(ctx, { providers: { get: () => ({ 'openai-codex': {} }) } })
+  }
+  const served = adapterRegistrations.at(-1)
+  assert.ok(served.routes.includes('openai-codex'), `llm route table must contain openai-codex, got ${JSON.stringify(served.routes)}`)
+  assert.ok(served.adapter !== undefined && served.adapter !== null, 'the registered adapter instance must be present')
+  // OAuth-native sign-in: catalog providers (incl. openai-codex) are offered
+  // through the harness authorization seam; the stored grant lands at
+  // llm-pi-ai/openai-codex — the carousel's shared active-record contract.
+  assert.ok(flows.length > 0, 'sign-in flows must be offered for catalog providers')
+  assert.ok(JSON.stringify(flows).includes('openai-codex'), 'an openai-codex sign-in flow must be registered')
 })

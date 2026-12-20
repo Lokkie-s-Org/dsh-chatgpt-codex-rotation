@@ -66,13 +66,8 @@ function resolvePins(args) {
 }
 
 /** Idempotent profile provisioning; prints the resolved-version evidence. */
-function provision(pins) {
-  mkdirSync(path.join(REPO, '.ci-leg'), { recursive: true })
-  // Fresh tree per leg pin set: a stale node_modules/lockfile from another
-  // leg poisons peer resolution (e.g. cordis locked at the other leg's range).
-  rmSync(path.join(REPO, '.ci-leg', 'node_modules'), { recursive: true, force: true })
-  rmSync(path.join(REPO, '.ci-leg', 'package-lock.json'), { force: true })
-  const manifest = {
+function legManifest(pins) {
+  return {
     name: 'ccc-ci-leg',
     private: true,
     type: 'module',
@@ -81,14 +76,24 @@ function provision(pins) {
       '@deepseek-ai/dsh-authorization': pins.dsh,
       '@deepseek-ai/dsh-credentials': pins.dsh,
       '@deepseek-ai/dsh-llm': pins.dsh,
+      '@deepseek-ai/dsh-llm-pi-ai': pins.dsh,
       '@deepseek-ai/dsh-typert-protocol': pins.dsh,
       '@deepseek-ai/schemastery': pins.schemastery,
       '@earendil-works/pi-ai': pins.piAi,
       react: REACT,
+      yaml: '^2',
       '@lokkie-s-org/dsh-chatgpt-codex-rotation': `file:${REPO}`,
     },
   }
-  writeFileSync(path.join(REPO, '.ci-leg', 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+}
+
+function provision(pins) {
+  mkdirSync(path.join(REPO, '.ci-leg'), { recursive: true })
+  // Fresh tree per leg pin set: a stale node_modules/lockfile from another
+  // leg poisons peer resolution (e.g. cordis locked at the other leg's range).
+  rmSync(path.join(REPO, '.ci-leg', 'node_modules'), { recursive: true, force: true })
+  rmSync(path.join(REPO, '.ci-leg', 'package-lock.json'), { force: true })
+  writeFileSync(path.join(REPO, '.ci-leg', 'package.json'), `${JSON.stringify(legManifest(pins), null, 2)}\n`)
   const install = spawnSync('npm', ['install', '--install-links', '--no-audit', '--no-fund', '--cache', path.join(REPO, '.npm-cache')], {
     cwd: path.join(REPO, '.ci-leg'), stdio: 'inherit',
   })
@@ -100,8 +105,8 @@ function printResolvedVersions(pins) {
   const require = createRequire(path.join(REPO, '.ci-leg', 'noop.js'))
   const deps = [
     '@deepseek-ai/dsh-authorization', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-llm',
-    '@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/schemastery', '@earendil-works/pi-ai',
-    'react', '@deepseek-ai/cordis', '@lokkie-s-org/dsh-chatgpt-codex-rotation',
+    '@deepseek-ai/dsh-llm-pi-ai', '@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/schemastery',
+    '@earendil-works/pi-ai', 'react', '@deepseek-ai/cordis', '@lokkie-s-org/dsh-chatgpt-codex-rotation',
   ]
   console.log(`[ci-leg] provisioned profile at .ci-leg/ (DSH ${pins.dsh}, pi-ai ${pins.piAi}, schemastery ${pins.schemastery}):`)
   for (const dep of deps) {
@@ -131,6 +136,9 @@ function main() {
     writeFileSync(markerPath, `${JSON.stringify(pins, null, 2)}\n`)
   } else {
     console.log(`[ci-leg] reusing existing profile at .ci-leg/ (pins match; --force to reinstall)`)
+    // The manifest can grow even when pins match (new harness deps): rewrite
+    // it so the refresh install picks the additions up.
+    writeFileSync(path.join(REPO, '.ci-leg', 'package.json'), `${JSON.stringify(legManifest(pins), null, 2)}\n`)
     // Source edits must propagate on reuse: drop the installed plugin copy
     // so npm re-copies it with --install-links (other deps stay cached).
     rmSync(path.join(REPO, '.ci-leg', 'node_modules', '@lokkie-s-org', 'dsh-chatgpt-codex-rotation'), { recursive: true, force: true })
