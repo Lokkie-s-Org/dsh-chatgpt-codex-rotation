@@ -49,10 +49,15 @@ ln -sfn <dsh-runtime>/node_modules/@earendil-works/pi-ai \
 
 ## 3. Profile rows (cordis.patch.yml)
 
-The bundle layer (`dsh.bundle.patch` → `cordis.patch.yml`) inserts the host
-row `chatgpt-codex-rotation`. Following the toolkit precedent, the profile's
-own patch also lists the package among an agent's plugin rows where the
-carousel route is used:
+The bundle layer (`dsh.bundle.patch` → `cordis.patch.yml`) inserts two rows:
+the host row `chatgpt-codex-rotation`, and an OAuth-native pi-ai provider row
+(`@deepseek-ai/dsh-llm-pi-ai/provider`, config `provider: openai-codex`) that
+registers the route on the dsh-llm-pi-ai adapter without restating its
+`providers` dictionary — so it coexists with profiles that already carry an
+llm-pi-ai row or Models-page routes (D24). Sign-in credentials for the route
+land at `llm-pi-ai/openai-codex`, the carousel's shared active record.
+Following the toolkit precedent, the profile's own patch also lists the
+package among an agent's plugin rows where the carousel route is used:
 
 ```yaml
 - id: chatgpt-codex-rotation
@@ -65,7 +70,8 @@ usage-routing fields editable from the Plugins page (see README).
 
 ## 4. Version notes (dual-support)
 
-- peer ranges: dsh packages `>=0.2.2-rc.5 <0.4.0-0`, pi-ai `>=1.8.0 <2.0.0`.
+- peer ranges: dsh packages `>=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0`
+  (D22), schemastery `>=3.19.0 <3.21.0-0`, pi-ai `>=1.4.0 <2.0.0`.
 - After a harness upgrade to 0.3.x: run the compatibility pass (read the
   v0.2.3-alpha.2/3/4 and v0.3.0-* guides, re-test route + settings page).
   The client half must stay React-version-neutral (no ReactDOM.render, no

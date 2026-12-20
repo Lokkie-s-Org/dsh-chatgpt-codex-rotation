@@ -437,3 +437,36 @@ Findings against the runtime (all anchors read 2026-12-18):
   node_modules/lockfile per leg — a stale tree from another leg poisons peer
   resolution (e.g. cordis locked at the other leg's range); the reuse path
   refreshes only the plugin copy so source edits propagate between runs.
+- **D24** — Self-contained pi-ai route registration via a provider row: the
+  bundle patch inserts a second row, `@deepseek-ai/dsh-llm-pi-ai/provider`
+  with config `provider: openai-codex`, alongside the plugin row. Chosen over
+  (a) an id-targeted merge into the llm-pi-ai row — a patch that sets
+  `providers` replaces the whole dictionary of earlier layers, clobbering
+  Models-page/user routes — and (b) runtime registration from `apply()` —
+  which bypasses the composition/Settings integration (provider rows get
+  their own Settings form and Models-page recognition) and does not survive
+  config reload the way a row does. The provider row is idempotent by row id:
+  it registers the route through the adapter's `piAiProviders` service without
+  restating the adapter row's `providers` dict, so it coexists with profiles
+  that already carry an llm-pi-ai row (the dsh-base default) or duplicate
+  declarations of the same route (last declaration in the composed entry list
+  wins — the adapter's documented contract). `openai-codex` names an
+  installed pi-ai catalog provider (OAuth-only: `env: []`, defaultBaseURL
+  `https://chatgpt.com/backend-api`), so endpoint/protocol/models and the
+  sign-in record grammar (`llm-pi-ai/openai-codex`, grant payload stored
+  verbatim as pi-ai's OAuth credential) are inherited — matching the
+  carousel's shared active-record mirror exactly, with no code change on our
+  side. `@deepseek-ai/dsh-llm-pi-ai` joins peerDependencies at the same DSH
+  disjunction range (it arrives via dsh-base in real profiles; the declaration
+  keeps the patch reference honest). ci-leg legs add the adapter at the leg
+  version (lockstep with the DSH peers) plus a harness-only `yaml` dep for
+  patch assertions; scenario 15 mounts the real adapter + row against seam
+  doubles and asserts the dormant bare mount registers nothing until the row
+  supplies the profile, then the llm route table gains `openai-codex` (the key
+  `delegate_architect` selects) plus an openai-codex sign-in flow. Scenario 15
+  is version-aware: legs whose dsh-llm-pi-ai lacks the provider-row export
+  (0.2.2-rc.5) register the same route through the adapter row's `providers`
+  dict instead — there the patch's provider-row entry degrades gracefully (the
+  loader logs the unresolvable name and composition continues), so 0.2
+  consumers still get a working plugin, with the route from the dict
+  mechanism.

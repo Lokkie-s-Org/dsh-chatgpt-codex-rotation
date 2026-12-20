@@ -7,6 +7,17 @@
 #     carousel UI lives in the client half (client.js plus the client.i18n.js
 #     and client.styles.js chunks). See docs/INTEGRATION.md for the mount
 #     procedure.
+#   - the pi-ai provider row: registers the OAuth-native `openai-codex` route
+#     on the dsh-llm-pi-ai adapter. It is a catalog route — endpoint, protocol
+#     and model catalog are inherited from the installed pi-ai provider, and
+#     sign-in credentials land at `llm-pi-ai/openai-codex`, the carousel's
+#     shared active record. A provider row adds the route WITHOUT restating
+#     the adapter row's `providers` dictionary, so it coexists with profiles
+#     that already carry an llm-pi-ai row or Models-page routes (D24).
 - insert:
     - id: chatgpt-codex-rotation
       name: '@lokkie-s-org/dsh-chatgpt-codex-rotation'
+    - id: chatgpt-codex-rotation-openai-codex
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: openai-codex

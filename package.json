@@ -27,6 +27,7 @@
     "@deepseek-ai/dsh-credentials": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
     "@deepseek-ai/dsh-llm": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
     "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.2.2-rc.5 <0.4.0-0 || >=0.3.0-0 <0.4.0-0",
     "@deepseek-ai/schemastery": ">=3.19.0 <3.21.0-0",
     "@earendil-works/pi-ai": ">=1.4.0 <2.0.0"
   },
