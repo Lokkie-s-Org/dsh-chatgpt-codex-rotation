@@ -30,7 +30,7 @@ jobs:
           - dsh: 0.3.0-rc.4
             piAi: 1.4.0
             schemastery: 3.20.1
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, general]
     steps:
       # Manual checkout (SHA-256 object format): actions/checkout inits with
       # the SHA-1 default and this repo's server advertises sha256 — see
