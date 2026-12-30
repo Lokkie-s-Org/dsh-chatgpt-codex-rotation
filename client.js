@@ -334,7 +334,7 @@ window.__ModuleLoader__.load({
        * and a bare payload (the test double's shape) passes through untouched.
        */
       async call(method, options) {
-        const service = this.ctx.get(`remote.${NS}`)
+        const service = this.ctx.get(`remote:${NS}`)
         if (service === undefined || typeof service[method] !== 'function') {
           throw new Error(`the ${NS} bridge is not mounted`)
         }

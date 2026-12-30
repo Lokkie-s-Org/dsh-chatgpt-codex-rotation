@@ -4,6 +4,30 @@ All notable changes to this plugin. Design decisions live in
 [DECISIONS.md](DECISIONS.md); the mount procedure in
 [INTEGRATION.md](INTEGRATION.md).
 
+## 0.4.0
+
+DSH 0.4 bridge release: the same plugin now installs on both DSH 0.3.x
+and DSH 0.4.x; support for DSH <0.3.0 is dropped.
+
+- Peer ranges widened to the corrected two-leg bridge form
+  `>=0.3.0-0 <0.4.0-0 || >=0.4.0-0 <0.5.0-0` for every `@deepseek-ai/dsh-*`
+  peer (a single `>=0.3.0-0 <0.5.0-0` does not admit 0.4 prereleases under
+  npm semver's prerelease rule). `@earendil-works/pi-ai >=1.4.0 <2.0.0`
+  is unchanged — verified against pi-ai 1.11.0 (the DSH 0.4 resolution):
+  the `createModels` / `setProvider` / `login` and `CredentialStore`
+  shapes used by src/login.js are intact.
+- Reactive quota-anomaly rotation now also answers DSH 0.4's
+  `agent/request-finish` (replacing `agent/request-error`), reading the
+  route from `config.provider` and the failure from `reason.failure`
+  when `reason.kind === 'error'`; the 0.3 listener stays registered, so
+  both legs rotate and answer `{kind:'retry'}` identically.
+- Client bridge lookup migrated to the colon-separated Cordis service key
+  (`remote:${NS}` instead of `remote.${NS}`).
+- `@deepseek-ai/schemastery` peer widened to `<3.22.0-0`: DSH 0.4's own
+  `dsh-llm` / `dsh-agent-loop` depend on schemastery `~3.21.0`, which the
+  old `<3.21.0-0` ceiling excluded; the schema APIs used here (`.volatile()`
+  etc.) are unchanged in 3.21.0.
+
 ## 0.1.0
 
 First public-ready release: a multi-account ChatGPT (Codex) carousel over

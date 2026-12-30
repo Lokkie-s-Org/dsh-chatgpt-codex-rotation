@@ -359,6 +359,109 @@ test('reactive: non-quota failures and foreign routes pass through the chain', a
 })
 
 // ---------------------------------------------------------------------------
+// Reactive (DSH 0.4): agent/request-finish — payload shape verified against
+// published @deepseek-ai/dsh-agent-loop@0.4.0-rc.2 (src/agent.ts:496-510)
+// and @deepseek-ai/dsh-agent@0.4.0-rc.2 (src/runtime-types.ts:161-184):
+// {turn, step, attemptId, config, reason, retryPolicy, signal}; the route
+// is config.provider and the failure is reason.failure when
+// reason.kind === 'error' (FinishReasonMap in @deepseek-ai/dsh-llm).
+// ---------------------------------------------------------------------------
+
+const finishPayload = (turn, failure, provider = OUR_ROUTE) => ({
+  turn,
+  step: 0,
+  attemptId: 'test-session:1',
+  config: { provider, model: 'gpt-5-codex', reasoningEffort: 'medium' },
+  reason: { kind: 'error', failure },
+  retryPolicy: undefined,
+  signal: new AbortController().signal,
+})
+
+test('reactive (0.4): quota anomaly on request-finish rotates and answers retry, vetoing the retry listener', async () => {
+  const { engine, router } = setup({ byAccountId: {} })
+  await seed(engine)
+  const dispatch = makeDispatch()
+  attach(router, dispatch)
+  let retryListenerCalled = false
+  dispatch.on('agent/request-finish', async (_payload, next) => {
+    retryListenerCalled = true
+    return { kind: 'retry' }
+  })
+  const action = await dispatch.waterfall(
+    'agent/request-finish',
+    undefined,
+    finishPayload(1, { code: 'QUOTA', message: 'usage limit exceeded' }),
+  )
+  assert.deepEqual(action, { kind: 'retry' })
+  assert.equal(retryListenerCalled, false) // vetoed: no backoff spent
+  assert.equal((await engine.readState()).activeId, 'two')
+})
+
+test('reactive (0.4): non-error finishes and aborts pass through without rotation', async () => {
+  const { engine, router } = setup({ byAccountId: {} })
+  await seed(engine)
+  const dispatch = makeDispatch()
+  attach(router, dispatch)
+  let downstreamReached = false
+  dispatch.on('agent/request-finish', async (_payload, next) => { downstreamReached = true; return next() })
+  // Successful finish: not a failure at all.
+  const stop = finishPayload(1, undefined)
+  stop.reason = { kind: 'stop' }
+  assert.equal(await dispatch.waterfall('agent/request-finish', undefined, stop), undefined)
+  assert.equal(downstreamReached, true)
+  assert.equal((await engine.readState()).activeId, 'one')
+  // Aborted finish carrying a quota-shaped failure: cancellation wins.
+  downstreamReached = false
+  const aborted = finishPayload(2, { code: 'QUOTA', message: 'usage limit exceeded' })
+  aborted.reason = { kind: 'aborted', failure: { code: 'QUOTA', message: 'usage limit exceeded' } }
+  assert.equal(await dispatch.waterfall('agent/request-finish', undefined, aborted), undefined)
+  assert.equal(downstreamReached, true)
+  assert.equal((await engine.readState()).activeId, 'one')
+})
+
+test('reactive (0.4): foreign config.provider and non-quota errors pass through; suspects chain within a turn', async () => {
+  const { engine, router } = setup({ byAccountId: {} })
+  await seed(engine, ['one', 'two', 'three'])
+  const dispatch = makeDispatch()
+  attach(router, dispatch)
+  let downstreamReached = false
+  dispatch.on('agent/request-finish', async (_payload, next) => { downstreamReached = true; return { kind: 'retry' } })
+  // Quota anomaly on a foreign route: not ours to answer.
+  assert.deepEqual(
+    await dispatch.waterfall('agent/request-finish', undefined, finishPayload(1, { code: 'QUOTA', message: 'x' }, 'deepseek')),
+    { kind: 'retry' },
+  )
+  assert.equal(downstreamReached, true)
+  // Server error on our route: not an anomaly.
+  downstreamReached = false
+  assert.deepEqual(
+    await dispatch.waterfall('agent/request-finish', undefined, finishPayload(1, { code: 'SERVER', message: 'boom' })),
+    { kind: 'retry' },
+  )
+  assert.equal(downstreamReached, true)
+  assert.equal((await engine.readState()).activeId, 'one')
+  // Two anomalies in one turn chain one -> two -> three (suspects).
+  downstreamReached = false
+  assert.deepEqual(await dispatch.waterfall('agent/request-finish', undefined, finishPayload(1, { code: 'QUOTA', message: 'x' })), { kind: 'retry' })
+  assert.deepEqual(await dispatch.waterfall('agent/request-finish', undefined, finishPayload(1, { code: 'QUOTA', message: 'x' })), { kind: 'retry' })
+  assert.equal(downstreamReached, false)
+  assert.equal((await engine.readState()).activeId, 'three')
+})
+
+test('reactive (0.4): no candidate left throws the unified error instead of the raw failure', async () => {
+  const { engine, router } = setup({ byAccountId: {} })
+  await seed(engine)
+  const dispatch = makeDispatch()
+  attach(router, dispatch)
+  await engine.removeAccount('two')
+  await assert.rejects(
+    () => dispatch.waterfall('agent/request-finish', undefined, finishPayload(1, { code: 'QUOTA', message: 'x' })),
+    (error) => error.code === 'ACCOUNT_QUOTA' && /All ChatGPT Codex accounts/.test(error.message),
+  )
+  assert.notEqual((await engine.readState()).exhausted, null)
+})
+
+// ---------------------------------------------------------------------------
 // Degraded mode
 // ---------------------------------------------------------------------------
 

@@ -74,9 +74,13 @@ test('apply mounts the credential plane, routing and the settings bridge', () =>
   assert.deepEqual(inject, ['credentials', 'authorization'])
   const ctx = makeApplyCtx()
   apply(ctx, {})
-  // Engine propagation listener + both router listeners (prepend).
-  assert.equal(ctx.listeners.length, 3)
-  assert.ok(ctx.listeners.every(([event]) => typeof event === 'string'))
+  // Engine propagation listener + three router listeners (prepend):
+  // agent/request plus both reactive names (0.3 request-error, 0.4 request-finish).
+  assert.equal(ctx.listeners.length, 4)
+  assert.deepEqual(
+    ctx.listeners.map(([event]) => event).sort(),
+    ['agent/request', 'agent/request-error', 'agent/request-finish', 'credentials/record-updated'],
+  )
   assert.deepEqual(ctx.provided.map(([key]) => key), [BRIDGE_REMOTE_NS])
 })
 

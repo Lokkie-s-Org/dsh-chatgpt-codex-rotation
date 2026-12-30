@@ -284,10 +284,10 @@ function makeClientCtx(serviceImpl) {
     effect(fn) { const dispose = fn(); if (typeof dispose === 'function') disposers.push(dispose); return () => {} },
     remote: {
       $mount(contribution) { mounts.push(contribution) },
-      get(name) { return name === `remote.${NS}` ? serviceImpl : undefined },
+      get(name) { return name === `remote:${NS}` ? serviceImpl : undefined },
     },
     /** The client context's service lookup (the bridge resolves through it). */
-    get(name) { return name === `remote.${NS}` ? serviceImpl : undefined },
+    get(name) { return name === `remote:${NS}` ? serviceImpl : undefined },
     /** The style-injection target (client.js reads ctx.document). */
     document,
   }

@@ -13,10 +13,16 @@
  * credential at stream start (dsh-llm-pi-ai/src/adapter.ts:414-418), so a
  * rotation between messages takes effect on the next request only.
  *
- * - `agent/request-error` (agent.ts:554-569): returning `{kind:'retry'}`
- * continues the loop; anything else falls through to
- * `LlmError.fromFailure(failure)`. Cordis waterfalls run listeners
- * outermost-first and a listener that does not call `next()` vetoes the
+ * - Reactive failures: DSH 0.3's `agent/request-error` (agent.ts:530-545,
+ * payload `{turn, step, provider, failure, retryPolicy, signal}`) and its
+ * 0.4 replacement `agent/request-finish` (agent.ts:496-510, payload
+ * `{turn, step, attemptId, config, reason, retryPolicy, signal}`, where the
+ * route is `config.provider` and the failure is `reason.failure` only when
+ * `reason.kind === 'error'`). Returning `{kind:'retry'}` continues the
+ * loop (the 0.4 action type is `RequestFinishAction`); anything else falls
+ * through to `LlmError.fromFailure(failure)`. Both listeners stay registered:
+ * on a host that only emits one name, the other never fires. Cordis waterfalls
+ * run listeners outermost-first and a listener that does not call `next()` vetoes the
  * rest of the chain (cordis lib/index.js, `waterfall`); registering with
  * `{prepend: true}` puts this plugin ahead of dsh-llm-retry's plain
  * listener, so a carousel rotation answers the failure immediately instead
@@ -120,7 +126,7 @@ export function unifiedQuotaError(resumeAt) {
  * maps quota wording to code `QUOTA` and a leading 429/rate-limit wording to
  * `RATE_LIMIT` (dsh-llm-pi-ai/src/stream.ts, `classifyPiAiError`), and the
  * failure may also carry the provider HTTP status.
- * @param failure - the LlmFailure from the request-error payload.
+ * @param failure - the LlmFailure from a request-error / request-finish payload.
  * @returns true for quota/429 anomalies.
  */
 export function isQuotaAnomaly(failure) {
@@ -184,15 +190,19 @@ export class CarouselRouter {
   }
 
   /**
-   * Attach both listeners with prepend priority so this plugin answers
-   * before dsh-llm-retry's plain listener on the error waterfall.
+   * Attach all listeners with prepend priority so this plugin answers
+   * before dsh-llm-retry's plain listener on the failure waterfall.
+   * Both reactive event names are registered (DSH 0.3 emits
+   * `agent/request-error`, DSH 0.4 emits `agent/request-finish`); the
+   * unemitted name is harmless.
    * @param ctx - the plugin context.
-   * @returns a disposer detaching both.
+   * @returns a disposer detaching all three.
    */
   attach(ctx) {
     const disposeRequest = ctx.on('agent/request', (payload, next) => this.onRequest(payload, next), { prepend: true })
     const disposeError = ctx.on('agent/request-error', (payload, next) => this.onRequestError(payload, next), { prepend: true })
-    return () => { disposeRequest(); disposeError() }
+    const disposeFinish = ctx.on('agent/request-finish', (payload, next) => this.onRequestFinish(payload, next), { prepend: true })
+    return () => { disposeRequest(); disposeError(); disposeFinish() }
   }
 
   // ---------------------------------------------------------------------
@@ -385,19 +395,45 @@ export class CarouselRouter {
   }
 
   // ---------------------------------------------------------------------
-  // Reactive: agent/request-error
+  // Reactive: agent/request-error (DSH 0.3) / agent/request-finish (DSH 0.4)
   // ---------------------------------------------------------------------
 
   /**
-   * The error listener. Quota anomalies on this route rotate immediately and
-   * answer `{kind:'retry'}` (vetoing dsh-llm-retry's backoff — the rotation
-   * already changed the credential, a delay would only stall the turn); any
-   * other failure passes through the chain untouched. With no candidate left
-   * the unified exhaustion error is thrown instead of the raw per-account
-   * failure (the loop rethrows whatever the waterfall throws).
+   * The DSH 0.3 error listener (`agent/request-error`: top-level
+   * `provider` + `failure`). Adapts the payload onto the shared reactive
+   * core; see {@link onRequestFinish} for the 0.4 equivalent.
    */
   async onRequestError({ turn, provider, failure, signal }, next) {
-    if (signal.aborted) return next()
+    return this.reactToQuotaAnomaly({ turn, provider, failure, signal }, next)
+  }
+
+  /**
+   * The DSH 0.4 finish listener (`agent/request-finish`: route in
+   * `config.provider`, failure in `reason.failure` when
+   * `reason.kind === 'error'`). Non-error finishes (stop, tool-calls,
+   * max-tokens) and aborts pass through untouched — only a genuine error
+   * finish can be a quota anomaly. Returning `{kind:'retry'}` discards the
+   * attempt and resends the step's request; the rotation below has already
+   * changed the active credential, so the resend uses the new account.
+   */
+  async onRequestFinish({ turn, config, reason, signal }, next) {
+    if (signal?.aborted) return next()
+    if (config?.provider !== OUR_ROUTE) return next()
+    if (reason?.kind !== 'error') return next()
+    return this.reactToQuotaAnomaly({ turn, provider: config.provider, failure: reason.failure, signal }, next)
+  }
+
+  /**
+   * Shared reactive core for both failure-event shapes. Quota anomalies on
+   * this route rotate immediately and answer `{kind:'retry'}` (vetoing
+   * dsh-llm-retry's backoff — the rotation already changed the credential, a
+   * delay would only stall the turn); any other failure passes through the
+   * chain untouched. With no candidate left the unified exhaustion error is
+   * thrown instead of the raw per-account failure (the loop fails the turn
+   * with whatever the waterfall throws).
+   */
+  async reactToQuotaAnomaly({ turn, provider, failure, signal }, next) {
+    if (signal?.aborted) return next()
     if (provider !== OUR_ROUTE) return next()
     const state = await this.engine.readState()
     if (state.order.length === 0 || state.activeId === null) return next()
