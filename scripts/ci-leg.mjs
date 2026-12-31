@@ -16,8 +16,8 @@
  * the job prints the compact per-scenario pass/fail table from node's spec
  * reporter.
  *
- * Usage: node scripts/ci-leg.mjs [--dsh 0.3.0-rc.4] [--pi-ai 1.4.0]
- *        [--schemastery 3.20.1] [--force]
+ * Usage: node scripts/ci-leg.mjs [--dsh 0.4.0-rc.2] [--pi-ai 1.11.0]
+ *        [--schemastery 3.21.0] [--force]
  */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,10 +28,12 @@ import { fileURLToPath } from 'node:url'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LEG_DIR = path.join(REPO, '.ci-leg')
 const MARKER = '.leg-marker'
-// Known-good leg pins (D20 resolutions); flags/env override for new legs.
+// Known-good leg pins, matching each DSH release's published stack
+// (dsh-llm-pi-ai / dsh-llm dependencies); flags/env override for new legs.
+// Pre-0.3 stacks are unsupported: the plugin peer range starts at >=0.3.0-0.
 const KNOWN_LEGS = {
-  '0.2.2-rc.5': { schemastery: '3.19.0', piAi: '1.9.1' },
-  '0.3.0-rc.4': { schemastery: '3.20.1', piAi: '1.4.0' },
+  '0.3.0-rc.5': { schemastery: '3.20.1', piAi: '1.9.1' },
+  '0.4.0-rc.2': { schemastery: '3.21.0', piAi: '1.11.0' },
 }
 // Both legs' client packages peer react ^19.3.1; the client module is
 // React-version-neutral (createElement + hooks only).

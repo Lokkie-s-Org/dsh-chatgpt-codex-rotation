@@ -19,17 +19,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Leg pins follow the D20 resolutions: the 0.2 stack pairs with
-        # schemastery ~3.19.0 / pi-ai 1.9.x, the 0.3 target profile with
-        # schemastery ~3.20.1 / pi-ai 1.4.0. Both sit inside the declared
-        # peer ranges (>=3.19.0 <3.21.0-0, >=1.4.0 <2.0.0).
+        # Leg pins follow the published DSH stacks: 0.3.0-rc.5 pairs with
+        # schemastery ~3.20.1 / pi-ai ^1.9.0, 0.4.0-rc.2 with schemastery
+        # ~3.21.0 / pi-ai ^1.11.0. Both sit inside the declared peer ranges
+        # (>=3.19.0 <3.22.0-0, >=1.4.0 <2.0.0) and the DSH peer range
+        # (>=0.3.0-0 <0.4.0-0 || >=0.4.0-0 <0.5.0-0); pre-0.3 stacks are no
+        # longer supported by the plugin.
         include:
-          - dsh: 0.2.2-rc.5
+          - dsh: 0.3.0-rc.5
             piAi: 1.9.1
-            schemastery: 3.19.0
-          - dsh: 0.3.0-rc.4
-            piAi: 1.4.0
             schemastery: 3.20.1
+          - dsh: 0.4.0-rc.2
+            piAi: 1.11.0
+            schemastery: 3.21.0
     runs-on: [self-hosted, Linux, X64, general]
     steps:
       # Manual checkout (SHA-256 object format): actions/checkout inits with

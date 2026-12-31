@@ -226,7 +226,11 @@ test('1 plugin load: apply mounts engine + routing + bridge; leg resolves clean'
   for (const pkg of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-authorization', '@deepseek-ai/dsh-typert-protocol']) {
     assert.equal(require(`${pkg}/package.json`).version, legDsh, `${pkg} must resolve at the leg version`)
   }
-  assert.equal(require('@lokkie-s-org/dsh-chatgpt-codex-rotation/package.json').version, '0.3.0')
+  // The file:-installed plugin must match the repo's own package.json.
+  assert.equal(
+    require('@lokkie-s-org/dsh-chatgpt-codex-rotation/package.json').version,
+    JSON.parse(readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version,
+  )
   // Identity + manifest surface intact under the leg's real schemastery.
   assert.equal(hostName, 'chatgpt-codex-rotation')
   assert.deepEqual(hostInject, ['credentials', 'authorization'])
@@ -518,7 +522,7 @@ function clientCtx() {
     },
   })
   const ctx = {
-    get: (key) => (key === 'remote.chatgptCodexRotation' ? remoteService : undefined),
+    get: (key) => (key === 'remote:chatgptCodexRotation' ? remoteService : undefined),
     remote: { $mount: async (contribution) => { state.mounts.push(contribution) } },
     locale: {
       register: (ns, dict) => { state.localeRegs.push({ ns, dict }) },
